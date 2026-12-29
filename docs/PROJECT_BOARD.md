@@ -1,9 +1,9 @@
 # 拾叶 / Shiika — 项目进度、待办与风险看板
 
-- **当前状态**：**Phase 2A 正式验收通过**（基线提交 `15b2e32`）→ 准备进入 **Phase 2B（Antigravity 仅改 `:app`：选词正式悬浮操作条 + 双层离线辞典底板 + 收藏/摘抄/笔记批注 UI + WebView 高亮 + 作者页维基百科缓存卡片）**
+- **当前状态**：**Phase 2B（`448230d`）与 Phase 2C（`c9301ba` + `5ccf09c`）正式验收通过 → 准备进入 Phase 3（前置四层数据合规清洗管线 + 首页「今日一句」细双线版框 + `:core:prosody` 格律引擎 + 分享诗笺）**
 - **正式包名**：`me.yuuhi39.shiika`（`debug` 自动追加 `.debug`）
 - **权威规范**：`docs/SPEC.md` (v0.2)
-- **最后更新**：2026-12-30（总设计师 / 项目总监完成 Phase 2A `15b2e32` 逐行复核与测试报告核验后更新）
+- **最后更新**：2026-12-30（项目总监确认 Phase 2B 与 Phase 2C 复审通过）
 
 ---
 
@@ -23,27 +23,24 @@
   - [x] 清零 **R2**（写侧 `@Transaction` 联动软删除名下书签 + 读侧 `JOIN folders` 过滤孤儿记录）
   - [x] 双层离线辞典只读层 `DictionaryRepository`（《萌典》+《康熙字典》双层回退、简繁归一、`filesDir/dict_static.db` 优先、`NOT_INSTALLED` 降级）+ `tools/etl/build_seed_dict.py`（35 词条 / 23 康熙单字 `dict_seed.db`）
   - [x] `RemoteEncyclopediaProvider`（纯 JDK `HttpURLConnection`、隐私闸门离线优先、消歧义页/关键词防串台、`wiki_cache` 落盘与失败静默降级）
-- [/] **Phase 2B（Antigravity，仅改 `:app`）**：
-  - [ ] 将 R1 选区悬浮条升级为正式操作条（`查辞典 / 摘抄 / 批注 / 分享`）
-  - [ ] 双层离线辞典底板（展示《萌典》释义/拼音/注音 +《康熙字典》部首/笔画/古注 + 未安装提示）
-  - [ ] 顶层新增「收藏」Tab（收藏夹管理 + 摘抄列表 + 笔记/批注列表）+ 阅读页/作者页收藏按钮与整首笔记/段落批注弹窗
-  - [ ] WebView 正文内已有摘抄/批注底色高亮 + 点击批注触发 `onAnnotationClick(noteId)` 打开查看/编辑弹窗
-  - [ ] 作者页维基百科缓存卡片（带首次联网隐私同意开关 + 静默降级）+ 真机/API 33+ 触摸拖拽手柄实机复核
-- [ ] **Phase 2C（视觉适配专项，Phase 2B 功能验收通过后启动）**
-  - **已满足 [docs/DESIGN.md](DESIGN.md) 的部分，适配时保留**
-    - 现有路线 B 架构（Compose 原生壳 + WebView 正文）、三套阅读主题骨架、竖排标点与 `vert` / `vrt2` 字形特性。`BilingualText` 已覆盖大部分中文文案，界面无重阴影，已禁用动态壁纸取色。
-    - Phase 2B 新增的阅读页底栏、收藏页下划线分栏和左界栏摘抄流，待 2B 功能验收通过后沿用并复核。
-  - **Phase 2C 集中适配与验收**
-    - [ ] 按 §2.1 逐项对齐素白宣、浅竹青、静夜墨的 Hex 色值与透明度。阅读主题切换时，原生顶栏、底栏、弹窗、底板与 WebView 正文同频联动。
-    - [ ] 在 `app/src/main/assets/fonts/` 内置一份霞鹜文楷（`LXGW WenKai` Regular TTF），由 Compose 与 `WebViewAssetLoader` 共享。在 `THIRD_PARTY_LICENSES.md` 登记字体来源与 SIL OFL 1.1 许可。
-    - [ ] 清除 `.poem-attribution` 及其他中文文本的机械斜体。全量排查简繁界面、空态、底板、操作提示及读屏描述中的残留英文和枚举名。
-    - [ ] 按 §5.3 移除阅读页顶栏重复诗题，将顶部作品集 `AssistChip` 改为文末「作品集 · 体裁」落款。去掉小序红竖条及作者、词牌的网页式实线下划线。
-    - [ ] 文库和检索移除默认 `FilterChip` 堆叠，改用竖排书脊或下划线文字标签。底部导航取消椭圆胶囊，改用 `12dp × 1.5dp` 朱红选中短线。
-    - [ ] 按 §6.1 分路由恢复平滑过渡。纯 Compose 路由启用动效，`Routes.POEM` 用纯位移或上层素纸遮罩淡出，严禁直接对 WebView 容器施加 `graphicsLayer { alpha }`，复核 API 30 / WebView 83 无 DrawGL 合成白屏。
-    - [ ] 使用模拟器或真机截图逐项核验 §7 的 10 条标准。按 [AGENTS.md](../AGENTS.md) 通过调试构建及两组设备测试，由 Codex 审查截图和回归结果，确认 R1、R2 零回归。
+- [x] **Phase 2B（Antigravity，`448230d` 已验收通过）**
+  - [x] 选词悬浮条接通「查辞典 / 摘抄 / 批注 / 分享」。
+  - [x] 双层离线辞典底板展示《萌典》释义、拼音、注音与《康熙字典》部首、笔画、古注，支持未安装提示。
+  - [x] 「收藏」页支持收藏夹管理、摘抄及笔记与批注列表。阅读页和作者页支持收藏，阅读页可添加整首笔记与段落批注。
+  - [x] WebView 高亮摘抄与批注，点击批注通过 `onAnnotationClick(noteId)` 查看或编辑。
+  - [x] 作者页接入维基百科缓存卡片、首次联网同意开关与失败静默降级。
+- [x] **Phase 2C（视觉适配，`c9301ba` + `5ccf09c` 已验收通过）**
+  - [x] 按 [DESIGN.md §2.1](DESIGN.md) 联动素白宣、浅竹青、静夜墨三套主题，原生栏、弹窗、底板与 WebView 正文同步切换。
+  - [x] Compose 与 WebView 共用霞鹜文楷 Regular `v1.530`，字体来源与 SIL OFL 1.1 许可已登记至 `THIRD_PARTY_LICENSES.md`。
+  - [x] 界面文案、空态及读屏描述适配简繁中文，移除中文机械斜体、小序粗红边及作者、词牌的实线下划线。
+  - [x] 按 §5.3 精简阅读顶栏，将「作品集 · 体裁」移至文末落款，底栏依次为「收藏 / 已藏」「校记」「批注」「诗笺」。
+  - [x] 文库与检索采用竖排书脊和下划线文字标签，底部导航用 `12dp × 1.5dp` 朱红短线标识选中态。
+  - [x] 按 §6.1 恢复顶级标签交叉淡入淡出和详情页过渡。阅读页采用纯位移与上层素纸遮罩淡出，WebView 容器保持不透明。
+  - [x] 完成阅读页增量复审与两组 AVD 报告核验，R1、R2 回归用例通过。
 - [ ] **Phase 3**：
   - [ ] **前置硬性闸门 — 四层数据合规清洗管线（真实大语料入库前必须通过）**：① 默认剥离第三方现代 `notes`/`translation`/`appreciation`；② 强制 `source_pack` 白名单绑定 `THIRD_PARTY_LICENSES.md`；③ 全球 70 年公版红线 `death_year <= 1955`（同时满足 `cn` 50 年与 `global` 70 年）；④ 自动生成 `compliance_audit_summary.md` + 人工核验约 50 首公有领域近代诗名单
-  - [ ] 首页「一句」+ 整首分页/段落分享卡片（防 OOM）+ `:core:prosody` 格律引擎 + 《钦定词谱》多变体可视化 + 精选库扩充
+  - [ ] 首页「今日一句」细双线版框 + 整首分页/段落分享诗笺（防 OOM）+ `:core:prosody` 格律引擎 + 《钦定词谱》多变体可视化 + 精选库扩充
+  - [ ] **非阻断体验微调**　底栏「批注」统一打开本诗笔记、批注与摘抄抽屉（`PoemNotesExcerptsSheet`），暂按 `notes.size + excerpts.size` 显示总数。后续评估仅计 `notes.size` 或仅显示「批注」文案。
 - [ ] **Phase 4**：全量扩展包下载与单活库安全热切换 + 字体按需下载/SAF 导入 + `user_data.db` JSON/WebDAV 备份恢复 + 完整 `THIRD_PARTY_LICENSES.md` 核验 + GitHub Actions CI/Release
 
 ---
@@ -71,13 +68,22 @@
 4. **维基百科缓存与隐私闸门**：✅ `RemoteEncyclopediaProvider` 严格离线缓存优先、未同意隐私零联网、消歧义页与关键词不命中拒收不缓存、异常静默降级；纯 JDK `HttpURLConnection` 零三方网络库。
 5. **自动化测试核验**：✅ 核验 AVD `YomiM1Test` XML 测试报告，`:core:data` **27/27** 通过、`:app` **7/7** 通过（0 failures / 0 errors）。
 
+### Phase 2B（`448230d`）
+1. **功能与边界**　✅ 选词、双层辞典、收藏、摘抄、批注及作者百科缓存通过验收。两阶段合并变更仅涉及 `app/` 与 `THIRD_PARTY_LICENSES.md`，未改动 `:core:data`、Room schema v2 或两份种子库。`:app` 未直接访问 DAO（R6），未引入 GMS 或第三方网络库。
+2. **选区与书签**　✅ 高亮后的 UTF-16 代理对偏移、竖排跨列 `firstRect` 定位及系统菜单拦截用例通过（R1）。收藏夹与书签联动软删除、事务回滚和孤儿书签过滤用例通过（R2）。
+
+### Phase 2C（`c9301ba` + `5ccf09c`）
+1. **阅读页复审**　✅ `5ccf09c` 仅修改 `PoemReaderScreen.kt`，底栏四项顺序符合 [DESIGN.md §5.3](DESIGN.md)。新增校记底板继承 `effective.cssTheme`，使用主题色与简繁中文文案。「诗笺」现阶段分享纯文本，图片导出安排在 Phase 3。
+2. **WebView 边界**　✅ 仅放行同源 `/assets/reader/` 与 `/assets/fonts/`，外部请求返回 403，保留 CSP `connect-src 'none'`。文末落款及子元素均标记 `data-non-content="true"`，不计入正文偏移。`Routes.POEM` 未对 WebView 容器直接施加透明度。
+3. **合并回归**　✅ 2026-12-30，阅读页源码于 07:28:58 修改完成，AVD `YomiM1Test` 报告显示 `:core:data` **27/27**（07:29:25）、`:app` **9/9**（07:29:46）通过，均无失败、错误或跳过。07:30:51 提交 `5ccf09c`，项目总监确认本轮测试覆盖该修复。
+
 ---
 
 ## 3. 高优先级风险与技术债登记册（持续盯防）
 
 | 编号 | 风险 / 隐患 | 影响阶段 | 状态与应对方案 / 闸门要求 |
 | :--- | :--- | :--- | :--- |
-| **R1** | **WebView 竖排 `vertical-rl` 长按选词、系统 `ActionMode` 与 UTF-16 偏移冲突** | **Phase 1B（已过闸门）** | **✅ 自动化与 API 30 闸门通过（`930a8cf`）**：双签名 `startActionMode` 保留手柄清菜单、`TreeWalker` + `𠮷` 代理对 + `vertical-rl` 跨列 `firstRect` 与零外联均已通过仪器测试。*残余低风险跟进*：Phase 2B 在真机 / API 33+ 较新 WebView 上做一次手指长按拖拽手柄的实机手感复核。 |
+| **R1** | **WebView 竖排 `vertical-rl` 长按选词、系统 `ActionMode` 与 UTF-16 偏移冲突** | **Phase 1B（已过闸门）** | **✅ 自动化与 API 30 闸门通过（`930a8cf`）**：双签名 `startActionMode` 保留手柄清菜单、`TreeWalker` + `𠮷` 代理对 + `vertical-rl` 跨列 `firstRect` 与零外联均已通过仪器测试。*非阻断跟进*：随 Phase 3 真机联调，在 API 33+ 较新 WebView 上复核长按选词与拖拽手柄的手感。 |
 | **R2** | **软删除 `Folder` 后名下 `Bookmark` 成为孤儿记录** | Phase 2A | **✅ 已清零（`15b2e32`）**：`deleteFolder` 事务内联动软删除名下书签 + 全部书签读查询强制 `JOIN folders` 过滤 `deleted_at IS NULL`，经 `UserLibraryRepositoryTest`（含回滚触发器与原始孤儿注入测试）验证通过。 |
 | **R3** | **`AUTHOR` 实体重定向尚未接入 DAO/Repository** | Phase 1A | **✅ 已清零（`6079b2f`）**：`PoemDao.authorDetail()` 与 `browse()` 均已接入 `AUTHOR` 重定向并经 `PoetryRepositoryTest` 验证。 |
 | **R4** | **单活库热切换并发关闭风险** | Phase 4 | **待处理**：`DatabaseFactory.poetry()` 当前检测到 `poetry_full.db` 后会立即 `db.close()`；Phase 4 做在线包热切换时需引入显式切换事件失效旧 `PagingSource` 并安全关闭旧连接。 |
