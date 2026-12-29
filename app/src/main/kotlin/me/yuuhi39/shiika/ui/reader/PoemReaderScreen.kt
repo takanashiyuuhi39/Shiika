@@ -97,7 +97,7 @@ fun PoemReaderScreen(
     val detail = uiState.detail
 
     // Keep listener bound to latest poem detail & callbacks.
-    DisposableEffect(webViewRef, detail) {
+    DisposableEffect(webViewRef, detail, isTrad) {
         val wv = webViewRef
         if (wv != null) {
             wv.jsBridge.listener = object : ReaderBridgeListener {
@@ -301,7 +301,25 @@ fun PoemReaderScreen(
                                 } else {
                                     density.density
                                 }
-                                if (r.hasValidBounds) {
+                                val anchorFirst = if (r.rectCount > 1 && r.firstRect?.isValid == true) {
+                                    r.firstRect
+                                } else null
+                                if (anchorFirst != null) {
+                                    val centerX = ((anchorFirst.left + anchorFirst.right) / 2f * cssToPx).roundToInt()
+                                    val topY = (anchorFirst.top * cssToPx).roundToInt()
+                                    val bottomY = (anchorFirst.bottom * cssToPx).roundToInt()
+
+                                    val x = (centerX - estimatedBarWidthPx / 2)
+                                        .coerceIn(marginPx, (containerW - estimatedBarWidthPx - marginPx).coerceAtLeast(marginPx))
+                                    val aboveY = topY - estimatedBarHeightPx - marginPx
+                                    val y = if (aboveY >= marginPx) {
+                                        aboveY
+                                    } else {
+                                        (bottomY + marginPx)
+                                            .coerceIn(marginPx, (containerH - estimatedBarHeightPx - marginPx).coerceAtLeast(marginPx))
+                                    }
+                                    IntOffset(x, y)
+                                } else if (r.hasValidBounds) {
                                     val centerX = ((r.left + r.right) / 2f * cssToPx).roundToInt()
                                     val topY = (r.top * cssToPx).roundToInt()
                                     val bottomY = (r.bottom * cssToPx).roundToInt()

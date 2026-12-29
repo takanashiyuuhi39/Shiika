@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +42,7 @@ class LibraryViewModel @Inject constructor(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
+    private var authorFilterJob: Job? = null
 
     init {
         loadAll()
@@ -73,7 +75,8 @@ class LibraryViewModel @Inject constructor(
 
     fun filterAuthorsByDynasty(dynastyId: String?) {
         _uiState.update { it.copy(selectedAuthorDynastyId = dynastyId) }
-        viewModelScope.launch {
+        authorFilterJob?.cancel()
+        authorFilterJob = viewModelScope.launch {
             val authors = poetryRepository.listAuthors(dynastyId)
             _uiState.update { it.copy(authors = authors) }
         }

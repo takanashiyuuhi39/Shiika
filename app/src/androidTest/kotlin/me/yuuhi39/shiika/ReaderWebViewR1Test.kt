@@ -298,7 +298,7 @@ class ReaderWebViewR1Test {
                     android.view.MenuInflater(wv.context)
             }
 
-            assertFalse(wrapper.onCreateActionMode(fakeMode, dummyMenu))
+            assertTrue(wrapper.onCreateActionMode(fakeMode, dummyMenu))
             assertEquals(0, dummyMenu.size())
             dummyMenu.add("Share")
             assertFalse(wrapper.onPrepareActionMode(fakeMode, dummyMenu))
@@ -317,6 +317,83 @@ class ReaderWebViewR1Test {
                 assertTrue("startActionMode(cb, type) was not intercepted", wv.actionModeInterceptCount > mid)
             }
             assertNotNull(wv.readerClient)
+        }
+    }
+
+    @Test
+    fun verticalRlCrossColumnSelectionReportsFirstRect() {
+        val longParagraph = buildString {
+            repeat(5) {
+                append("明月几时有？把酒问青天。不知天上宫阙，今夕是何年。我欲乘风归去，又恐琼楼玉宇，高处不胜寒。")
+            }
+        }
+        val payload = JSONObject().apply {
+            put("poemId", "test:r1:cross_column")
+            put("title", "竖排跨列选区测试")
+            put("authorId", "author:test")
+            put("authorName", "测试作者")
+            put("dynastyName", "宋")
+            put("paragraphs", JSONArray().put(longParagraph))
+            put("chenziSpans", JSONArray())
+            put("variants", JSONArray())
+            put(
+                "style",
+                JSONObject().apply {
+                    put("theme", "xuan_paper")
+                    put("writingMode", "vertical-rl")
+                    put("fontSizeSp", 28.0)
+                    put("lineHeightMultiplier", 1.8)
+                    put("letterSpacingEm", 0.05)
+                    put("pagePaddingDp", 16)
+                },
+            )
+        }.toString()
+
+        withLoadedWebView { wv ->
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                wv.renderPayloadJson(payload)
+            }
+            waitForLayout(wv)
+
+            val event = awaitSelection(
+                wv = wv,
+                predicate = { !it.isCleared && it.isValidSingleParagraph && it.rect.writingMode == "vertical-rl" },
+            ) {
+                wv.evaluateJavascript(
+                    """
+                    (function() {
+                        var p0 = document.querySelector('[data-paragraph-index="0"]');
+                        if (!p0 || !p0.firstChild) return 'MISSING_P0';
+                        var sel = window.getSelection();
+                        sel.removeAllRanges();
+                        var range = document.createRange();
+                        range.setStart(p0.firstChild, 0);
+                        range.setEnd(p0.firstChild, p0.firstChild.data.length);
+                        sel.addRange(range);
+                        window.ShiikaReader.forceReportSelection();
+                        return 'OK';
+                    })();
+                    """.trimIndent(),
+                ) { r ->
+                    assertEquals("\"OK\"", r)
+                }
+            }
+
+            assertEquals("vertical-rl", event.rect.writingMode)
+            assertTrue(
+                "Expected cross-column rectCount >= 2 in vertical-rl, got rectCount=${event.rect.rectCount}, rectJson=${event.rectJson}",
+                event.rect.rectCount >= 2,
+            )
+            val first = event.rect.firstRect
+            assertNotNull("Expected non-null firstRect, got rectJson=${event.rectJson}", first)
+            assertTrue(
+                "Expected valid finite firstRect, got firstRect=$first, rectJson=${event.rectJson}",
+                first!!.isValid,
+            )
+            assertTrue(
+                "Expected zero external requests, got ${wv.blockedExternalRequests}",
+                wv.blockedExternalRequests.isEmpty(),
+            )
         }
     }
 }

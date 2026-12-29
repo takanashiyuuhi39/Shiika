@@ -29,6 +29,19 @@ const val READER_ASSET_HOST = "appassets.androidplatform.net"
 const val READER_ASSET_PREFIX = "/assets/reader/"
 const val READER_INDEX_URL = "https://$READER_ASSET_HOST${READER_ASSET_PREFIX}index.html"
 
+data class RectBounds(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val width: Float,
+    val height: Float,
+) {
+    val isValid: Boolean
+        get() = left.isFinite() && top.isFinite() && right.isFinite() && bottom.isFinite() &&
+            (width > 0f || height > 0f)
+}
+
 data class SelectionRect(
     val left: Float,
     val top: Float,
@@ -36,6 +49,7 @@ data class SelectionRect(
     val bottom: Float,
     val width: Float,
     val height: Float,
+    val firstRect: RectBounds? = null,
     val rectCount: Int,
     val dpr: Float,
     val scrollLeft: Float,
@@ -55,6 +69,17 @@ data class SelectionRect(
     companion object {
         fun fromJson(json: String): SelectionRect {
             val obj = JSONObject(json)
+            val firstObj = obj.optJSONObject("firstRect")
+            val firstRect = firstObj?.let {
+                RectBounds(
+                    left = it.optDouble("left", 0.0).toFloat(),
+                    top = it.optDouble("top", 0.0).toFloat(),
+                    right = it.optDouble("right", 0.0).toFloat(),
+                    bottom = it.optDouble("bottom", 0.0).toFloat(),
+                    width = it.optDouble("width", 0.0).toFloat(),
+                    height = it.optDouble("height", 0.0).toFloat(),
+                )
+            }
             return SelectionRect(
                 left = obj.optDouble("left", 0.0).toFloat(),
                 top = obj.optDouble("top", 0.0).toFloat(),
@@ -62,6 +87,7 @@ data class SelectionRect(
                 bottom = obj.optDouble("bottom", 0.0).toFloat(),
                 width = obj.optDouble("width", 0.0).toFloat(),
                 height = obj.optDouble("height", 0.0).toFloat(),
+                firstRect = firstRect,
                 rectCount = obj.optInt("rectCount", 0),
                 dpr = obj.optDouble("dpr", 1.0).toFloat(),
                 scrollLeft = obj.optDouble("scrollLeft", 0.0).toFloat(),
@@ -165,7 +191,7 @@ internal class SuppressingActionModeCallback(
     override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
         onIntercept()
         menu.clear()
-        return false
+        return true
     }
 
     override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
