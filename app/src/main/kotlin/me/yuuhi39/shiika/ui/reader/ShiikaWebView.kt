@@ -25,11 +25,14 @@ import me.yuuhi39.shiika.data.Note
 import me.yuuhi39.shiika.data.NoteType
 import me.yuuhi39.shiika.data.PoemDetail
 import me.yuuhi39.shiika.settings.EffectiveAppearance
+import me.yuuhi39.shiika.ui.common.formCategoryLabel
+import me.yuuhi39.shiika.ui.common.subgenreLabel
 import org.json.JSONArray
 import org.json.JSONObject
 
 const val READER_ASSET_HOST = "appassets.androidplatform.net"
 const val READER_ASSET_PREFIX = "/assets/reader/"
+const val READER_FONT_PREFIX = "/assets/fonts/"
 const val READER_INDEX_URL = "https://$READER_ASSET_HOST${READER_ASSET_PREFIX}index.html"
 
 data class RectBounds(
@@ -226,9 +229,10 @@ class ShiikaWebViewClient(
         request: WebResourceRequest,
     ): WebResourceResponse {
         val uri = request.url
+        val path = uri.path ?: ""
         val isAllowedAsset = uri.scheme.equals("https", ignoreCase = true) &&
             uri.host.equals(READER_ASSET_HOST, ignoreCase = true) &&
-            (uri.path ?: "").startsWith(READER_ASSET_PREFIX)
+            (path.startsWith(READER_ASSET_PREFIX) || path.startsWith(READER_FONT_PREFIX))
 
         if (isAllowedAsset) {
             assetLoader.shouldInterceptRequest(uri)?.let { return it }
@@ -316,7 +320,7 @@ class ShiikaWebView @JvmOverloads constructor(
     val blockedExternalRequests: List<String> get() = readerClient.blockedExternalRequests.toList()
 
     init {
-        setBackgroundColor(Color.parseColor("#F8F5EE"))
+        setBackgroundColor(Color.parseColor("#FAF8F4"))
         isVerticalScrollBarEnabled = false
         isHorizontalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
@@ -364,9 +368,9 @@ class ShiikaWebView @JvmOverloads constructor(
 
     private fun applyThemeBackground(cssTheme: String) {
         val hex = when (cssTheme) {
-            "eye_care" -> "#E7EFE8"
-            "dark" -> "#171614"
-            else -> "#F8F5EE"
+            "eye_care" -> "#ECF2EC"
+            "dark" -> "#161617"
+            else -> "#FAF8F4"
         }
         setBackgroundColor(Color.parseColor(hex))
     }
@@ -486,6 +490,19 @@ fun buildPoemPayloadJson(detail: PoemDetail, appearance: EffectiveAppearance): S
         )
     }
 
+    val collectionsArr = JSONArray()
+    detail.collections.forEach { entry ->
+        collectionsArr.put(
+            JSONObject().apply {
+                put("id", entry.collection.id)
+                put("name", if (isTrad) entry.collection.nameTrad else entry.collection.nameSimp)
+                entry.note?.takeIf { it.isNotBlank() }?.let { put("note", it) }
+            },
+        )
+    }
+    val formLabel = subgenreLabel(detail.poem.subgenre, isTrad)
+        .ifBlank { formCategoryLabel(detail.poem.formCategory, isTrad) }
+
     return JSONObject().apply {
         put("poemId", detail.poem.id)
         put("title", if (isTrad) detail.poem.titleTrad else detail.poem.titleSimp)
@@ -506,6 +523,8 @@ fun buildPoemPayloadJson(detail: PoemDetail, appearance: EffectiveAppearance): S
         }
         put("isTrad", isTrad)
         put("variantsHeading", if (isTrad) "校記" else "校记")
+        put("collections", collectionsArr)
+        put("formLabel", formLabel)
         put("paragraphs", paragraphsArr)
         put("chenziSpans", chenziArr)
         put("variants", variantsArr)

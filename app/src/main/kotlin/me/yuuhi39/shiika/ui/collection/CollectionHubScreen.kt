@@ -60,6 +60,8 @@ import me.yuuhi39.shiika.ui.common.RenameFolderDialog
 import me.yuuhi39.shiika.ui.common.bi
 import me.yuuhi39.shiika.ui.common.folderTypeLabel
 import me.yuuhi39.shiika.ui.common.formatDate
+import me.yuuhi39.shiika.ui.theme.ResponsiveContentBox
+import me.yuuhi39.shiika.ui.theme.ShiikaThemeExtras
 
 @Composable
 fun CollectionHubScreen(
@@ -80,6 +82,7 @@ fun CollectionHubScreen(
     var editingNote by remember { mutableStateOf<Note?>(null) }
     var deletingNote by remember { mutableStateOf<Note?>(null) }
 
+    ResponsiveContentBox {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -134,6 +137,7 @@ fun CollectionHubScreen(
                 onDeleteNote = { deletingNote = it },
             )
         }
+    }
     }
 
     if (showCreateFolder) {
@@ -318,7 +322,7 @@ private fun ExcerptStreamTab(
                     Text(
                         text = citation,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = ShiikaThemeExtras.colors.subtle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -420,7 +424,7 @@ private fun FoldersTab(
                         Text(
                             text = bi(isTrad, "${entry.itemCount} 项", "${entry.itemCount} 項"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = ShiikaThemeExtras.colors.subtle,
                         )
                         Box {
                             IconButton(onClick = { menuExpanded = true }) {

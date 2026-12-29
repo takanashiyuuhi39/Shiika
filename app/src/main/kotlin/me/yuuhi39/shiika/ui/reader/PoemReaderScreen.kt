@@ -2,11 +2,14 @@ package me.yuuhi39.shiika.ui.reader
 
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import android.view.ViewGroup
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,14 +35,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.ViewColumn
-import androidx.compose.material.icons.filled.ViewStream
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -58,6 +57,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,8 +68,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -90,6 +95,7 @@ import me.yuuhi39.shiika.ui.common.BookmarkFolderSheet
 import me.yuuhi39.shiika.ui.common.NoteEditorDialog
 import me.yuuhi39.shiika.ui.common.bi
 import me.yuuhi39.shiika.ui.common.formatDate
+import me.yuuhi39.shiika.ui.theme.ShiikaTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -128,6 +134,27 @@ fun PoemReaderScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+
+    val animationsEnabled = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) > 0f
+        }.getOrDefault(true)
+    }
+    // API 30 DrawGL safety: fade an upper paper scrim instead of applying alpha to the WebView container.
+    val scrimAlpha = remember { Animatable(if (animationsEnabled) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (animationsEnabled) {
+            scrimAlpha.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+            )
+        }
+    }
 
     val detail = uiState.detail
     val isBookmarked = poemBookmarks.isNotEmpty()
@@ -145,10 +172,12 @@ fun PoemReaderScreen(
                 }
 
                 override fun onVariantClick(variantId: String) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     activeVariant = detail?.variants?.firstOrNull { it.id == variantId }
                 }
 
                 override fun onAnnotationClick(noteId: String) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     editingNote = notes.firstOrNull { it.id == noteId }
                 }
 
@@ -156,6 +185,13 @@ fun PoemReaderScreen(
                     when (type) {
                         "author" -> onAuthorClick(id)
                         "cipai" -> onCipaiClick(id)
+                        "collection" -> {
+                            val entry = detail?.collections?.firstOrNull { it.collection.id == id }
+                            val name = if (entry != null) {
+                                if (isTrad) entry.collection.nameTrad else entry.collection.nameSimp
+                            } else ""
+                            onCollectionClick(id, name)
+                        }
                     }
                 }
             }
@@ -165,67 +201,69 @@ fun PoemReaderScreen(
         }
     }
 
+    // Shell-core theme lockstep: wrap the entire reader screen (bars, dialogs, sheets) in effective.cssTheme.
+    ShiikaTheme(themeKey = effective.cssTheme) {
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
+            // DESIGN.md §5.3: Ultra-clean frameless top bar — no repeated poem title, no divider, pure Chinese actions.
             TopAppBar(
-                title = {
-                    Text(
-                        text = if (detail != null) {
-                            if (isTrad) detail.poem.titleTrad else detail.poem.titleSimp
-                        } else {
-                            bi(isTrad, "阅读", "閱讀")
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                },
+                title = {},
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = bi(isTrad, "返回", "返回"),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
                 actions = {
-                    IconButton(onClick = { viewModel.toggleWritingMode(effective.writingMode) }) {
-                        Icon(
-                            imageVector = if (effective.writingMode == WritingMode.VERTICAL_RL) {
-                                Icons.Filled.ViewStream
-                            } else {
-                                Icons.Filled.ViewColumn
-                            },
-                            contentDescription = if (effective.writingMode == WritingMode.VERTICAL_RL) {
-                                bi(isTrad, "切换横排", "切換橫排")
-                            } else {
-                                bi(isTrad, "切换竖排", "切換直排")
-                            },
-                        )
+                    val writingLabel = if (effective.writingMode == WritingMode.VERTICAL_RL) {
+                        bi(isTrad, "横排", "橫排")
+                    } else {
+                        bi(isTrad, "竖排", "直排")
                     }
-                    TextButton(onClick = { viewModel.toggleScript(effective.scriptMode) }) {
-                        Text(
-                            text = if (isTrad) "繁" else "简",
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    IconButton(onClick = { showAppearanceSheet = true }) {
-                        Icon(
-                            imageVector = Icons.Filled.Tune,
-                            contentDescription = bi(isTrad, "排版设置", "排版設置"),
-                        )
-                    }
+                    ReaderTopAction(
+                        label = writingLabel,
+                        contentDesc = if (effective.writingMode == WritingMode.VERTICAL_RL) {
+                            bi(isTrad, "切换横排", "切換橫排")
+                        } else {
+                            bi(isTrad, "切换竖排", "切換直排")
+                        },
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.toggleWritingMode(effective.writingMode)
+                        },
+                    )
+                    ReaderTopAction(
+                        label = if (isTrad) "繁" else "简",
+                        contentDesc = if (isTrad) {
+                            bi(isTrad, "切换简体", "切換簡體")
+                        } else {
+                            bi(isTrad, "切换繁体", "切換繁體")
+                        },
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.toggleScript(effective.scriptMode)
+                        },
+                    )
+                    ReaderTopAction(
+                        label = bi(isTrad, "字号", "字號"),
+                        contentDesc = bi(isTrad, "排版设置", "排版設置"),
+                        onClick = { showAppearanceSheet = true },
+                    )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.background,
                 ),
             )
         },
         bottomBar = {
             if (detail != null) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surface,
+                    color = MaterialTheme.colorScheme.background,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column {
@@ -243,7 +281,10 @@ fun PoemReaderScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
-                                    .clickable { showBookmarkSheet = true },
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showBookmarkSheet = true
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -258,7 +299,7 @@ fun PoemReaderScreen(
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
-                                    fontWeight = if (isBookmarked) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontWeight = if (isBookmarked) FontWeight.Medium else FontWeight.Normal,
                                 )
                             }
                             Box(
@@ -310,35 +351,11 @@ fun PoemReaderScreen(
             }
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            if (detail != null && detail.collections.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    detail.collections.forEach { entry ->
-                        val colName = if (isTrad) entry.collection.nameTrad else entry.collection.nameSimp
-                        AssistChip(
-                            onClick = { onCollectionClick(entry.collection.id, colName) },
-                            label = {
-                                Text(
-                                    text = if (!entry.note.isNullOrBlank()) "$colName · ${entry.note}" else colName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            },
-                        )
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-
             when {
                 uiState.loading -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -511,6 +528,15 @@ fun PoemReaderScreen(
                     }
                 }
             }
+
+            if (scrimAlpha.value > 0.001f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = scrimAlpha.value }
+                        .background(MaterialTheme.colorScheme.background),
+                )
+            }
         }
     }
 
@@ -648,6 +674,30 @@ fun PoemReaderScreen(
             onLetterSpacingChange = viewModel::setLetterSpacingEm,
             onPagePaddingChange = viewModel::setPagePaddingDp,
             onResetOverrides = viewModel::resetPoemOverrides,
+        )
+    }
+    }
+}
+
+@Composable
+private fun ReaderTopAction(
+    label: String,
+    contentDesc: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
+            .semantics { contentDescription = contentDesc }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

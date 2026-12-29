@@ -28,6 +28,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import me.yuuhi39.shiika.ui.common.PoemSummaryCard
 import me.yuuhi39.shiika.ui.common.bi
+import me.yuuhi39.shiika.ui.theme.ResponsiveContentBox
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,16 +59,12 @@ fun BrowseScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.background,
                 ),
             )
         },
     ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
+        ResponsiveContentBox(modifier = Modifier.padding(padding)) {
             when {
                 poems.loadState.refresh is LoadState.Loading && poems.itemCount == 0 -> {
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))

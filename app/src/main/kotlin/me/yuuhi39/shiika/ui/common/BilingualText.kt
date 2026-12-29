@@ -20,6 +20,14 @@ fun formCategoryLabel(category: FormCategory, isTrad: Boolean): String = when (c
     FormCategory.MODERN -> bi(isTrad, "现代诗", "現代詩")
 }
 
+fun formCategoryDescription(category: FormCategory, isTrad: Boolean): String = when (category) {
+    FormCategory.SHI -> bi(isTrad, "古体诗、乐府与近体格律诗", "古體詩、樂府與近體格律詩")
+    FormCategory.CI -> bi(isTrad, "唐宋长短句与名家词调", "唐宋長短句與名家詞調")
+    FormCategory.QU -> bi(isTrad, "元明散曲小令、套数与杂剧唱词", "元明散曲小令、套數與雜劇唱詞")
+    FormCategory.FU -> bi(isTrad, "辞赋与骚体篇章", "辭賦與騷體篇章")
+    FormCategory.MODERN -> bi(isTrad, "近代与民国公有领域新诗", "近代與民國公有領域新詩")
+}
+
 fun subgenreLabel(subgenre: String, isTrad: Boolean): String = when (subgenre) {
     "WUJUE" -> bi(isTrad, "五言绝句", "五言絕句")
     "QIJUE" -> bi(isTrad, "七言绝句", "七言絕句")
@@ -32,13 +40,24 @@ fun subgenreLabel(subgenre: String, isTrad: Boolean): String = when (subgenre) {
     "XIAOLING" -> bi(isTrad, "小令", "小令")
     "TAOSHU" -> bi(isTrad, "套数", "套數")
     "ZAJU" -> bi(isTrad, "杂剧", "雜劇")
-    else -> subgenre
+    else -> ""
+}
+
+fun aliasTypeLabel(rawType: String, isTrad: Boolean): String = when (rawType.trim().uppercase()) {
+    "COURTESY", "ZI", "字" -> bi(isTrad, "字", "字")
+    "ART_NAME", "HAO", "号", "號" -> bi(isTrad, "号", "號")
+    "PEN_NAME", "笔名", "筆名" -> bi(isTrad, "笔名", "筆名")
+    "REAL_NAME", "ORIGINAL_NAME", "本名" -> bi(isTrad, "本名", "本名")
+    "POSTHUMOUS", "谥号", "諡號" -> bi(isTrad, "谥号", "諡號")
+    else -> if (rawType.any { it in 'A'..'Z' || it in 'a'..'z' }) {
+        bi(isTrad, "别名", "別名")
+    } else rawType
 }
 
 fun scopeLabel(scope: Scope, isTrad: Boolean): String = when (scope) {
     Scope.ALL -> bi(isTrad, "全部", "全部")
-    Scope.TITLE_ONLY -> bi(isTrad, "仅标题", "僅標題")
-    Scope.CONTENT_ONLY -> bi(isTrad, "仅正文", "僅正文")
+    Scope.TITLE_ONLY -> bi(isTrad, "诗题", "詩題")
+    Scope.CONTENT_ONLY -> bi(isTrad, "正文", "正文")
     Scope.COLLECTION -> bi(isTrad, "作品集", "作品集")
 }
 
@@ -54,9 +73,9 @@ fun writingModeLabel(mode: WritingMode, isTrad: Boolean): String = when (mode) {
 
 fun readerThemeLabel(theme: ReaderTheme, isTrad: Boolean): String = when (theme) {
     ReaderTheme.FOLLOW_SYSTEM -> bi(isTrad, "跟随系统", "跟隨系統")
-    ReaderTheme.XUAN_PAPER -> bi(isTrad, "宣纸", "宣紙")
-    ReaderTheme.EYE_CARE -> bi(isTrad, "淡竹青", "淡竹青")
-    ReaderTheme.DARK -> bi(isTrad, "夜间墨黑", "夜間墨黑")
+    ReaderTheme.XUAN_PAPER -> bi(isTrad, "素白宣", "素白宣")
+    ReaderTheme.EYE_CARE -> bi(isTrad, "浅竹青", "淺竹青")
+    ReaderTheme.DARK -> bi(isTrad, "静夜墨", "靜夜墨")
 }
 
 fun formatYearRange(birth: Int?, death: Int?): String? {

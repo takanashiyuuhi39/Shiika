@@ -42,6 +42,8 @@ import androidx.paging.compose.itemKey
 import me.yuuhi39.shiika.ui.common.PoemSummaryCard
 import me.yuuhi39.shiika.ui.common.bi
 import me.yuuhi39.shiika.ui.common.patternSourceLabel
+import me.yuuhi39.shiika.ui.theme.ResponsiveContentBox
+import me.yuuhi39.shiika.ui.theme.ShiikaThemeExtras
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -78,7 +80,7 @@ fun CipaiDetailScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.background,
                 ),
             )
         },
@@ -110,17 +112,16 @@ fun CipaiDetailScreen(
                 val cipai = detail.cipai
                 val name = if (isTrad) cipai.canonicalNameTrad else cipai.canonicalNameSimp
 
+                ResponsiveContentBox(modifier = Modifier.padding(padding)) {
                 LazyColumn(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     item(key = "header") {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
@@ -188,8 +189,8 @@ fun CipaiDetailScreen(
                         items(detail.patterns, key = { "pat_${it.id}" }) { pattern ->
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
                                 border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                             ) {
                                 Column(
@@ -201,13 +202,13 @@ fun CipaiDetailScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         Surface(
-                                            shape = RoundedCornerShape(5.dp),
-                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            shape = RoundedCornerShape(4.dp),
+                                            color = MaterialTheme.colorScheme.secondaryContainer,
                                         ) {
                                             Text(
                                                 text = patternSourceLabel(pattern.source, isTrad),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                             )
                                         }
@@ -220,7 +221,7 @@ fun CipaiDetailScreen(
                                         Text(
                                             text = "${pattern.charCount} 字",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = ShiikaThemeExtras.colors.subtle,
                                         )
                                     }
                                     if (!pattern.exampleAuthor.isNullOrBlank()) {
@@ -272,6 +273,7 @@ fun CipaiDetailScreen(
                             )
                         }
                     }
+                }
                 }
             }
         }

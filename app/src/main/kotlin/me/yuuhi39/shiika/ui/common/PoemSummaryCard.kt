@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.yuuhi39.shiika.data.PoemSummary
+import me.yuuhi39.shiika.ui.theme.ShiikaThemeExtras
 
 @Composable
 fun PoemSummaryCard(
@@ -32,12 +33,13 @@ fun PoemSummaryCard(
     val author = if (isTrad) summary.authorNameTrad else summary.authorNameSimp
     val cipai = if (isTrad) summary.cipaiNameTrad else summary.cipaiNameSimp
     val firstLine = if (isTrad) summary.firstLineTrad else summary.firstLineSimp
+    val subgenre = subgenreLabel(summary.subgenre, isTrad)
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
@@ -57,13 +59,13 @@ fun PoemSummaryCard(
                 )
                 if (!cipai.isNullOrBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(4.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Text(
                             text = cipai,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
@@ -77,18 +79,20 @@ fun PoemSummaryCard(
                 Text(
                     text = "$dynasty · $author",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = "·",
-                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(
-                    text = subgenreLabel(summary.subgenre, isTrad),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (subgenre.isNotBlank()) {
+                    Text(
+                        text = "·",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ShiikaThemeExtras.colors.subtle,
+                    )
+                    Text(
+                        text = subgenre,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ShiikaThemeExtras.colors.subtle,
+                    )
+                }
             }
             if (firstLine.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))

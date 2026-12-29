@@ -1,150 +1,339 @@
 package me.yuuhi39.shiika.ui.theme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowInsetsControllerCompat
 
+private const val WENKAI_ASSET_PATH = "fonts/LXGWWenKai-Regular.ttf"
+
+@Immutable
+data class ShiikaExtendedColors(
+    val subtle: Color,
+    val accentSoft: Color,
+    val isDark: Boolean,
+)
+
+private val XuanExtendedColors = ShiikaExtendedColors(
+    subtle = Color(0xFF979288),
+    accentSoft = Color(0x14A23B32), // rgba(162,59,50,0.08)
+    isDark = false,
+)
+
+private val EyeCareExtendedColors = ShiikaExtendedColors(
+    subtle = Color(0xFF7B8D80),
+    accentSoft = Color(0x178F3E35), // rgba(143,62,53,0.09)
+    isDark = false,
+)
+
+private val DarkExtendedColors = ShiikaExtendedColors(
+    subtle = Color(0xFF6E6A63),
+    accentSoft = Color(0x1FCE7368), // rgba(206,115,104,0.12)
+    isDark = true,
+)
+
+// 素白宣（浅色默认） — DESIGN.md §2.1
 private val XuanLightColorScheme = lightColorScheme(
-    primary = Color(0xFF9E3B33),
-    onPrimary = Color(0xFFFDF8F5),
-    primaryContainer = Color(0xFFF4DFDC),
-    onPrimaryContainer = Color(0xFF42120E),
-    secondary = Color(0xFF3D5A6C),
-    onSecondary = Color(0xFFF6FAFC),
-    secondaryContainer = Color(0xFFDCE6EC),
-    onSecondaryContainer = Color(0xFF162934),
-    tertiary = Color(0xFF6B5E4C),
-    onTertiary = Color(0xFFFDFBF7),
-    tertiaryContainer = Color(0xFFECE4D6),
-    onTertiaryContainer = Color(0xFF282017),
-    background = Color(0xFFF8F5EE),
-    onBackground = Color(0xFF1F1E1C),
-    surface = Color(0xFFF8F5EE),
-    onSurface = Color(0xFF1F1E1C),
-    surfaceVariant = Color(0xFFEDE7DC),
-    onSurfaceVariant = Color(0xFF5D5952),
-    surfaceContainerLowest = Color(0xFFFDFBF7),
-    surfaceContainerLow = Color(0xFFF3EFE6),
-    surfaceContainer = Color(0xFFF0EBE1),
-    surfaceContainerHigh = Color(0xFFE9E2D5),
-    surfaceContainerHighest = Color(0xFFE1D9C9),
-    outline = Color(0xFFD6CEC0),
-    outlineVariant = Color(0xFFE3DCD0),
-    error = Color(0xFF9E3B33),
+    primary = Color(0xFFA23B32),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFF3E9E5),
+    onPrimaryContainer = Color(0xFFA23B32),
+    secondary = Color(0xFF6A665F),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFECE8DF),
+    onSecondaryContainer = Color(0xFF57534C),
+    tertiary = Color(0xFF7B756B),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFECE8DF),
+    onTertiaryContainer = Color(0xFF57534C),
+    background = Color(0xFFFAF8F4),
+    onBackground = Color(0xFF1E1E1C),
+    surface = Color(0xFFFAF8F4),
+    onSurface = Color(0xFF1E1E1C),
+    surfaceVariant = Color(0xFFF3F0EA),
+    onSurfaceVariant = Color(0xFF6A665F),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF6F3EE),
+    surfaceContainer = Color(0xFFF3F0EA),
+    surfaceContainerHigh = Color(0xFFECE8E0),
+    surfaceContainerHighest = Color(0xFFE5E0D6),
+    outline = Color(0xFFCFC7B8),
+    outlineVariant = Color(0xFFE5E0D6),
+    error = Color(0xFFA23B32),
     onError = Color(0xFFFFFFFF),
 )
 
-private val NightInkDarkColorScheme = darkColorScheme(
-    primary = Color(0xFFD47970),
-    onPrimary = Color(0xFF3A120E),
-    primaryContainer = Color(0xFF5B2520),
-    onPrimaryContainer = Color(0xFFF9DDD9),
-    secondary = Color(0xFF8AA8BA),
-    onSecondary = Color(0xFF132733),
-    secondaryContainer = Color(0xFF253C4A),
-    onSecondaryContainer = Color(0xFFD4E4EE),
-    tertiary = Color(0xFFC2B29A),
-    onTertiary = Color(0xFF2D251B),
-    tertiaryContainer = Color(0xFF453A2C),
-    onTertiaryContainer = Color(0xFFEBE0CE),
-    background = Color(0xFF171614),
-    onBackground = Color(0xFFEAE4D8),
-    surface = Color(0xFF171614),
-    onSurface = Color(0xFFEAE4D8),
-    surfaceVariant = Color(0xFF2A2622),
-    onSurfaceVariant = Color(0xFFA9A195),
-    surfaceContainerLowest = Color(0xFF12110F),
-    surfaceContainerLow = Color(0xFF1E1C19),
-    surfaceContainer = Color(0xFF24211E),
-    surfaceContainerHigh = Color(0xFF2D2925),
-    surfaceContainerHighest = Color(0xFF37322D),
-    outline = Color(0xFF454039),
-    outlineVariant = Color(0xFF332F2A),
-    error = Color(0xFFE28E86),
-    onError = Color(0xFF3F130F),
+// 浅竹青（护眼） — DESIGN.md §2.1
+private val EyeCareColorScheme = lightColorScheme(
+    primary = Color(0xFF8F3E35),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE4E2DC),
+    onPrimaryContainer = Color(0xFF8F3E35),
+    secondary = Color(0xFF506155),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD6E2D8),
+    onSecondaryContainer = Color(0xFF3E5244),
+    tertiary = Color(0xFF5E7063),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFD6E2D8),
+    onTertiaryContainer = Color(0xFF3E5244),
+    background = Color(0xFFECF2EC),
+    onBackground = Color(0xFF1C261F),
+    surface = Color(0xFFECF2EC),
+    onSurface = Color(0xFF1C261F),
+    surfaceVariant = Color(0xFFE1EAE2),
+    onSurfaceVariant = Color(0xFF506155),
+    surfaceContainerLowest = Color(0xFFF3F7F3),
+    surfaceContainerLow = Color(0xFFE7EFE8),
+    surfaceContainer = Color(0xFFE1EAE2),
+    surfaceContainerHigh = Color(0xFFD9E4DB),
+    surfaceContainerHighest = Color(0xFFCEDBD0),
+    outline = Color(0xFFB4C5B7),
+    outlineVariant = Color(0xFFCEDBD0),
+    error = Color(0xFF8F3E35),
+    onError = Color(0xFFFFFFFF),
 )
 
-private val ShiikaTypography = Typography(
+// 静夜墨（深色） — DESIGN.md §2.1
+private val NightInkDarkColorScheme = darkColorScheme(
+    primary = Color(0xFFCE7368),
+    onPrimary = Color(0xFF2B1412),
+    primaryContainer = Color(0xFF2C2121),
+    onPrimaryContainer = Color(0xFFCE7368),
+    secondary = Color(0xFF9D988E),
+    onSecondary = Color(0xFF161617),
+    secondaryContainer = Color(0xFF262629),
+    onSecondaryContainer = Color(0xFFABA69C),
+    tertiary = Color(0xFF8D887F),
+    onTertiary = Color(0xFF161617),
+    tertiaryContainer = Color(0xFF262629),
+    onTertiaryContainer = Color(0xFFABA69C),
+    background = Color(0xFF161617),
+    onBackground = Color(0xFFE6E2D9),
+    surface = Color(0xFF161617),
+    onSurface = Color(0xFFE6E2D9),
+    surfaceVariant = Color(0xFF1F1F21),
+    onSurfaceVariant = Color(0xFF9D988E),
+    surfaceContainerLowest = Color(0xFF1B1B1D),
+    surfaceContainerLow = Color(0xFF1A1A1C),
+    surfaceContainer = Color(0xFF1F1F21),
+    surfaceContainerHigh = Color(0xFF252528),
+    surfaceContainerHighest = Color(0xFF2B2B2E),
+    outline = Color(0xFF3D3B37),
+    outlineVariant = Color(0xFF2B2B2E),
+    error = Color(0xFFCE7368),
+    onError = Color(0xFF2B1412),
+)
+
+@Volatile
+private var cachedWenKaiFontFamily: FontFamily? = null
+
+fun loadWenKaiFontFamily(context: Context): FontFamily {
+    cachedWenKaiFontFamily?.let { return it }
+    val loaded = runCatching {
+        val assets = context.applicationContext.assets
+        FontFamily(
+            Font(assetManager = assets, path = WENKAI_ASSET_PATH, weight = FontWeight.Normal),
+            Font(assetManager = assets, path = WENKAI_ASSET_PATH, weight = FontWeight.Medium),
+            Font(assetManager = assets, path = WENKAI_ASSET_PATH, weight = FontWeight.SemiBold),
+        )
+    }.getOrDefault(FontFamily.Serif)
+    cachedWenKaiFontFamily = loaded
+    return loaded
+}
+
+private val LocalShiikaColors = staticCompositionLocalOf { XuanExtendedColors }
+private val LocalWenKaiFontFamily = staticCompositionLocalOf<FontFamily> { FontFamily.Serif }
+
+object ShiikaThemeExtras {
+    val colors: ShiikaExtendedColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalShiikaColors.current
+
+    val wenKai: FontFamily
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalWenKaiFontFamily.current
+}
+
+// DESIGN.md §3.2
+private fun shiikaTypography(wenKai: FontFamily) = Typography(
     headlineLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 26.sp,
-        lineHeight = 34.sp,
-        letterSpacing = 0.5.sp,
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = wenKai,
         fontWeight = FontWeight.SemiBold,
         fontSize = 22.sp,
         lineHeight = 30.sp,
-        letterSpacing = 0.3.sp,
+        letterSpacing = 0.08.em,
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = wenKai,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 28.sp,
+        letterSpacing = 0.12.em,
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = wenKai,
         fontWeight = FontWeight.Medium,
-        fontSize = 19.sp,
+        fontSize = 18.sp,
         lineHeight = 26.sp,
+        letterSpacing = 0.06.em,
     ),
     titleMedium = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = wenKai,
         fontWeight = FontWeight.Medium,
         fontSize = 16.sp,
         lineHeight = 24.sp,
+        letterSpacing = 0.04.em,
     ),
     titleSmall = TextStyle(
+        fontFamily = wenKai,
         fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 20.sp,
+        letterSpacing = 0.04.em,
     ),
     bodyLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = wenKai,
         fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 26.sp,
+        fontSize = 15.sp,
+        lineHeight = 24.sp,
+        letterSpacing = 0.04.em,
     ),
     bodyMedium = TextStyle(
+        fontFamily = wenKai,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 22.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 21.sp,
+        letterSpacing = 0.04.em,
     ),
     bodySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 18.sp,
+        letterSpacing = 0.02.em,
     ),
     labelLarge = TextStyle(
+        fontFamily = wenKai,
         fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.06.em,
     ),
     labelMedium = TextStyle(
-        fontWeight = FontWeight.Medium,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
+        letterSpacing = 0.02.em,
     ),
     labelSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 11.sp,
-        lineHeight = 14.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.02.em,
     ),
 )
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 fun ShiikaTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    themeKey: String = if (isSystemInDarkTheme()) "dark" else "xuan_paper",
+    applySystemBars: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) NightInkDarkColorScheme else XuanLightColorScheme,
-        typography = ShiikaTypography,
-        content = content,
-    )
+    val context = LocalContext.current
+    val wenKai = remember(context) { loadWenKaiFontFamily(context) }
+    val typography = remember(wenKai) { shiikaTypography(wenKai) }
+
+    val (colorScheme, extended) = when (themeKey) {
+        "eye_care" -> EyeCareColorScheme to EyeCareExtendedColors
+        "dark" -> NightInkDarkColorScheme to DarkExtendedColors
+        else -> XuanLightColorScheme to XuanExtendedColors
+    }
+
+    if (applySystemBars) {
+        val view = LocalView.current
+        if (!view.isInEditMode) {
+            SideEffect {
+                val window = view.context.findActivity()?.window ?: return@SideEffect
+                val bgArgb = colorScheme.background.toArgb()
+                @Suppress("DEPRECATION")
+                window.statusBarColor = bgArgb
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = bgArgb
+                val controller = WindowInsetsControllerCompat(window, view)
+                val lightIcons = !extended.isDark
+                controller.isAppearanceLightStatusBars = lightIcons
+                controller.isAppearanceLightNavigationBars = lightIcons
+            }
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalShiikaColors provides extended,
+        LocalWenKaiFontFamily provides wenKai,
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = typography,
+            content = content,
+        )
+    }
+}
+
+// DESIGN.md §6.3: constrain content max width to 640dp centered on tablets/landscape.
+@Composable
+fun ResponsiveContentBox(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 640.dp)
+                .fillMaxSize(),
+            content = content,
+        )
+    }
 }

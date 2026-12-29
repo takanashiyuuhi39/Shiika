@@ -1,6 +1,10 @@
 package me.yuuhi39.shiika.ui.common
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -8,12 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -26,6 +30,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -34,6 +39,7 @@ import me.yuuhi39.shiika.settings.EffectiveAppearance
 import me.yuuhi39.shiika.settings.ReaderTheme
 import me.yuuhi39.shiika.settings.ScriptMode
 import me.yuuhi39.shiika.settings.WritingMode
+import me.yuuhi39.shiika.ui.theme.ShiikaThemeExtras
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -59,7 +65,7 @@ fun AppearanceSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         Column(
             modifier = Modifier
@@ -86,8 +92,8 @@ fun AppearanceSheet(
                         Text(
                             text = bi(
                                 isTrad,
-                                "未修改项实时继承全局默认；仅保存本篇覆盖字段",
-                                "未修改項實時繼承全局默認；僅保存本篇覆蓋欄位",
+                                "未修改项实时继承全局默认；仅保存本篇覆盖项",
+                                "未修改項實時繼承全局默認；僅保存本篇覆蓋項",
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -96,7 +102,7 @@ fun AppearanceSheet(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
             SettingLabel(
                 title = bi(isTrad, "排版方向", "排版方向"),
@@ -105,10 +111,11 @@ fun AppearanceSheet(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WritingMode.entries.forEach { mode ->
-                    FilterChip(
+                    SegmentedOption(
+                        label = writingModeLabel(mode, isTrad),
                         selected = effective.writingMode == mode,
                         onClick = { onWritingModeChange(mode) },
-                        label = { Text(writingModeLabel(mode, isTrad)) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -119,15 +126,17 @@ fun AppearanceSheet(
                 isTrad = isTrad,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
+                SegmentedOption(
+                    label = bi(isTrad, "简体", "簡體"),
                     selected = effective.scriptMode == ScriptMode.SIMP,
                     onClick = { onScriptModeChange(ScriptMode.SIMP) },
-                    label = { Text(bi(isTrad, "简体", "簡體")) },
+                    modifier = Modifier.weight(1f),
                 )
-                FilterChip(
+                SegmentedOption(
+                    label = bi(isTrad, "繁体", "繁體"),
                     selected = effective.scriptMode == ScriptMode.TRAD,
                     onClick = { onScriptModeChange(ScriptMode.TRAD) },
-                    label = { Text(bi(isTrad, "繁体", "繁體")) },
+                    modifier = Modifier.weight(1f),
                 )
             }
 
@@ -138,20 +147,20 @@ fun AppearanceSheet(
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ReaderTheme.entries.forEach { theme ->
-                    FilterChip(
+                    SegmentedOption(
+                        label = readerThemeLabel(theme, isTrad),
                         selected = effective.readerTheme == theme,
                         onClick = { onThemeChange(theme) },
-                        label = { Text(readerThemeLabel(theme, isTrad)) },
                     )
                 }
             }
 
             SliderSetting(
                 title = bi(isTrad, "字号", "字號"),
-                valueText = "${effective.fontSizeSp.roundToInt()} sp",
+                valueText = bi(isTrad, "${effective.fontSizeSp.roundToInt()} 号", "${effective.fontSizeSp.roundToInt()} 號"),
                 value = effective.fontSizeSp,
                 valueRange = 14f..34f,
                 steps = 19,
@@ -162,42 +171,42 @@ fun AppearanceSheet(
 
             SliderSetting(
                 title = bi(isTrad, "行距", "行距"),
-                valueText = String.format(Locale.US, "%.1f×", effective.lineHeightMultiplier),
+                valueText = String.format(Locale.CHINA, "%.2f 倍", effective.lineHeightMultiplier),
                 value = effective.lineHeightMultiplier,
-                valueRange = 1.2f..2.6f,
-                steps = 13,
+                valueRange = 1.4f..2.6f,
+                steps = 23,
                 overridden = isPoemOverrideMode && AppearanceField.LINE_HEIGHT_MULTIPLIER in effective.overriddenFields,
                 isTrad = isTrad,
                 onValueChange = {
-                    val snapped = (it * 10f).roundToInt() / 10f
+                    val snapped = (it * 20f).roundToInt() / 20f
                     onLineHeightChange(snapped)
                 },
             )
 
             SliderSetting(
                 title = bi(isTrad, "字距", "字距"),
-                valueText = String.format(Locale.US, "%.2f em", effective.letterSpacingEm),
+                valueText = String.format(Locale.CHINA, "%.2f 倍", effective.letterSpacingEm),
                 value = effective.letterSpacingEm,
-                valueRange = 0f..0.30f,
-                steps = 11,
+                valueRange = 0f..0.25f,
+                steps = 24,
                 overridden = isPoemOverrideMode && AppearanceField.LETTER_SPACING_EM in effective.overriddenFields,
                 isTrad = isTrad,
                 onValueChange = {
-                    val snapped = (it * 20f).roundToInt() / 20f
+                    val snapped = (it * 100f).roundToInt() / 100f
                     onLetterSpacingChange(snapped)
                 },
             )
 
             SliderSetting(
                 title = bi(isTrad, "页边距", "頁邊距"),
-                valueText = "${effective.pagePaddingDp} dp",
+                valueText = "${effective.pagePaddingDp}",
                 value = effective.pagePaddingDp.toFloat(),
-                valueRange = 8f..44f,
-                steps = 8,
+                valueRange = 12f..44f,
+                steps = 7,
                 overridden = isPoemOverrideMode && AppearanceField.PAGE_PADDING_DP in effective.overriddenFields,
                 isTrad = isTrad,
                 onValueChange = {
-                    val snapped = ((it / 4f).roundToInt() * 4).coerceIn(8, 44)
+                    val snapped = ((it / 4f).roundToInt() * 4).coerceIn(12, 44)
                     onPagePaddingChange(snapped)
                 },
             )
@@ -207,7 +216,10 @@ fun AppearanceSheet(
                 OutlinedButton(
                     onClick = onResetOverrides,
                     enabled = effective.overriddenFields.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
                 ) {
                     Text(
                         text = bi(
@@ -220,7 +232,7 @@ fun AppearanceSheet(
             }
 
             if (!isPoemOverrideMode && onOnlineWikiConsentChange != null) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -253,6 +265,38 @@ fun AppearanceSheet(
 }
 
 @Composable
+private fun SegmentedOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .background(
+                color = if (selected) ShiikaThemeExtras.colors.accentSoft else MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(8.dp),
+            )
+            .border(
+                width = if (selected) 0.9.dp else 0.5.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(8.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+        )
+    }
+}
+
+@Composable
 private fun SettingLabel(
     title: String,
     overridden: Boolean,
@@ -272,12 +316,12 @@ private fun SettingLabel(
         if (overridden) {
             Surface(
                 shape = RoundedCornerShape(4.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color = ShiikaThemeExtras.colors.accentSoft,
             ) {
                 Text(
                     text = bi(isTrad, "已覆盖", "已覆蓋"),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                 )
             }

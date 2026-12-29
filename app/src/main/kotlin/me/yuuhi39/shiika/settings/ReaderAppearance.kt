@@ -33,27 +33,36 @@ data class GlobalAppearance(
     val writingMode: WritingMode = WritingMode.HORIZONTAL_TB,
     val scriptMode: ScriptMode = ScriptMode.SIMP,
     val readerTheme: ReaderTheme = ReaderTheme.FOLLOW_SYSTEM,
-    val fontSizeSp: Float = 20f,
-    val lineHeightMultiplier: Float = 1.8f,
-    val letterSpacingEm: Float = 0.05f,
-    val pagePaddingDp: Int = 20,
+    val fontSizeSp: Float = 19f,
+    val lineHeightMultiplier: Float = 2.05f,
+    val letterSpacingEm: Float = 0.06f,
+    val pagePaddingDp: Int = 24,
 ) {
     fun resolve(override: PoemAppearanceOverride?, isSystemDark: Boolean): EffectiveAppearance {
         val resolvedTheme = override?.readerTheme ?: readerTheme
+        val resolvedWritingMode = override?.writingMode ?: writingMode
         val cssTheme = when (resolvedTheme) {
             ReaderTheme.FOLLOW_SYSTEM -> if (isSystemDark) "dark" else "xuan_paper"
             ReaderTheme.XUAN_PAPER -> "xuan_paper"
             ReaderTheme.EYE_CARE -> "eye_care"
             ReaderTheme.DARK -> "dark"
         }
+        val baseLineHeight = override?.lineHeightMultiplier
+            ?: if (resolvedWritingMode == WritingMode.VERTICAL_RL && lineHeightMultiplier == 2.05f) {
+                2.15f
+            } else lineHeightMultiplier
+        val baseLetterSpacing = override?.letterSpacingEm
+            ?: if (resolvedWritingMode == WritingMode.VERTICAL_RL && letterSpacingEm == 0.06f) {
+                0.12f
+            } else letterSpacingEm
         return EffectiveAppearance(
-            writingMode = override?.writingMode ?: writingMode,
+            writingMode = resolvedWritingMode,
             scriptMode = override?.scriptMode ?: scriptMode,
             readerTheme = resolvedTheme,
             cssTheme = cssTheme,
-            fontSizeSp = (override?.fontSizeSp ?: fontSizeSp).coerceIn(14f, 36f),
-            lineHeightMultiplier = (override?.lineHeightMultiplier ?: lineHeightMultiplier).coerceIn(1.2f, 2.8f),
-            letterSpacingEm = (override?.letterSpacingEm ?: letterSpacingEm).coerceIn(0f, 0.35f),
+            fontSizeSp = (override?.fontSizeSp ?: fontSizeSp).coerceIn(14f, 34f),
+            lineHeightMultiplier = baseLineHeight.coerceIn(1.4f, 2.6f),
+            letterSpacingEm = baseLetterSpacing.coerceIn(0f, 0.25f),
             pagePaddingDp = (override?.pagePaddingDp ?: pagePaddingDp).coerceIn(8, 48),
             overriddenFields = override?.overriddenFields ?: emptySet(),
         )

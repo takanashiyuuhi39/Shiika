@@ -49,8 +49,10 @@ import me.yuuhi39.shiika.data.BookmarkType
 import me.yuuhi39.shiika.data.WikiSource
 import me.yuuhi39.shiika.ui.common.BookmarkFolderSheet
 import me.yuuhi39.shiika.ui.common.PoemSummaryCard
+import me.yuuhi39.shiika.ui.common.aliasTypeLabel
 import me.yuuhi39.shiika.ui.common.bi
 import me.yuuhi39.shiika.ui.common.formatYearRange
+import me.yuuhi39.shiika.ui.theme.ResponsiveContentBox
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -118,7 +120,7 @@ fun AuthorDetailScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.background,
                 ),
             )
         },
@@ -152,17 +154,16 @@ fun AuthorDetailScreen(
                 val primaryDynasty = if (isTrad) detail.primaryDynasty.nameTrad else detail.primaryDynasty.nameSimp
                 val yearRange = formatYearRange(author.birthYear, author.deathYear)
 
+                ResponsiveContentBox(modifier = Modifier.padding(padding)) {
                 LazyColumn(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     item(key = "header") {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
@@ -184,7 +185,7 @@ fun AuthorDetailScreen(
                                 Text(
                                     text = metaParts.joinToString(" · "),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 if (!author.courtesyName.isNullOrBlank()) {
                                     Text(
@@ -201,12 +202,13 @@ fun AuthorDetailScreen(
                                     ) {
                                         detail.aliases.forEach { alias ->
                                             val aliasName = if (isTrad) alias.aliasTrad else alias.aliasSimp
+                                            val aliasType = aliasTypeLabel(alias.aliasType, isTrad)
                                             Surface(
-                                                shape = RoundedCornerShape(6.dp),
+                                                shape = RoundedCornerShape(4.dp),
                                                 color = MaterialTheme.colorScheme.secondaryContainer,
                                             ) {
                                                 Text(
-                                                    text = "${alias.aliasType} · $aliasName",
+                                                    text = "$aliasType · $aliasName",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -365,6 +367,7 @@ fun AuthorDetailScreen(
                             )
                         }
                     }
+                }
                 }
             }
         }

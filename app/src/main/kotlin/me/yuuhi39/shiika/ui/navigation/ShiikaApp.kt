@@ -1,8 +1,15 @@
 package me.yuuhi39.shiika.ui.navigation
 
 import android.net.Uri
+import android.provider.Settings
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -16,20 +23,17 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -41,6 +45,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -76,6 +86,7 @@ import me.yuuhi39.shiika.ui.common.bi
 import me.yuuhi39.shiika.ui.library.LibraryScreen
 import me.yuuhi39.shiika.ui.reader.PoemReaderScreen
 import me.yuuhi39.shiika.ui.search.SearchScreen
+import me.yuuhi39.shiika.ui.theme.ShiikaTheme
 
 @HiltViewModel
 class AppSettingsViewModel @Inject constructor(
@@ -191,225 +202,348 @@ fun ShiikaApp(
     }
     val isTrad = effectiveGlobal.isTrad
 
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    val animationsEnabled = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) > 0f
+        }.getOrDefault(true)
+    }
+    val detailOffsetPx = with(density) { 24.dp.roundToPx() }
+
+    val tabEnter: EnterTransition = if (animationsEnabled) {
+        fadeIn(animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing))
+    } else EnterTransition.None
+    val tabExit: ExitTransition = if (animationsEnabled) {
+        fadeOut(animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing))
+    } else ExitTransition.None
+
+    val detailEnter: EnterTransition = if (animationsEnabled) {
+        slideInVertically(
+            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+            initialOffsetY = { detailOffsetPx },
+        ) + fadeIn(animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing))
+    } else EnterTransition.None
+    val detailPopExit: ExitTransition = if (animationsEnabled) {
+        slideOutVertically(
+            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+            targetOffsetY = { detailOffsetPx },
+        ) + fadeOut(animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing))
+    } else ExitTransition.None
+
+    // API 30 / WebView 83 DrawGL safety: Routes.POEM uses pure displacement, NEVER alpha.
+    val poemEnter: EnterTransition = if (animationsEnabled) {
+        slideInVertically(
+            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+            initialOffsetY = { detailOffsetPx },
+        )
+    } else EnterTransition.None
+    val poemPopExit: ExitTransition = if (animationsEnabled) {
+        slideOutVertically(
+            animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+            targetOffsetY = { detailOffsetPx },
+        )
+    } else ExitTransition.None
+
     var showGlobalSettings by remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            if (isTopLevel) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = when (currentRoute) {
-                                Routes.SEARCH -> bi(isTrad, "拾叶 · 检索", "拾葉 · 檢索")
-                                Routes.COLLECTION -> bi(isTrad, "拾叶 · 收藏", "拾葉 · 收藏")
-                                else -> bi(isTrad, "拾叶 · 文库", "拾葉 · 文庫")
-                            },
-                            style = MaterialTheme.typography.headlineMedium,
-                        )
-                    },
-                    actions = {
-                        TextButton(onClick = appSettingsViewModel::toggleGlobalScript) {
-                            Text(
-                                text = if (isTrad) "繁" else "简",
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        IconButton(onClick = { showGlobalSettings = true }) {
-                            Icon(
-                                imageVector = Icons.Filled.Tune,
-                                contentDescription = bi(isTrad, "全局默认排版设置", "全局默認排版設置"),
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
-                )
-            }
-        },
-        bottomBar = {
-            if (isTopLevel) {
-                val navigateTop: (String) -> Unit = { route ->
-                    navController.navigate(route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.navigationBarsPadding()) {
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ShiikaBottomTab(
-                                label = bi(isTrad, "文库", "文庫"),
-                                selected = currentRoute == Routes.LIBRARY || currentRoute == null,
-                                onClick = { navigateTop(Routes.LIBRARY) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            ShiikaBottomTab(
-                                label = bi(isTrad, "检索", "檢索"),
-                                selected = currentRoute == Routes.SEARCH,
-                                onClick = { navigateTop(Routes.SEARCH) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            ShiikaBottomTab(
-                                label = bi(isTrad, "收藏", "收藏"),
-                                selected = currentRoute == Routes.COLLECTION,
-                                onClick = { navigateTop(Routes.COLLECTION) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-            }
-        },
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(if (isTopLevel) padding else PaddingValues()),
+    ShiikaTheme(themeKey = effectiveGlobal.cssTheme) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
         ) {
-            NavHost(
-                navController = navController,
-                startDestination = Routes.LIBRARY,
-                enterTransition = { EnterTransition.None },
-                exitTransition = { ExitTransition.None },
-                popEnterTransition = { EnterTransition.None },
-                popExitTransition = { ExitTransition.None },
-            ) {
-                composable(Routes.LIBRARY) {
-                    LibraryScreen(
-                        isTrad = isTrad,
-                        onDynastyClick = { id, name ->
-                            navController.navigate(Routes.browse(title = name, dynastyId = id))
-                        },
-                        onFormClick = { category, label ->
-                            navController.navigate(Routes.browse(title = label, formCategory = category))
-                        },
-                        onCipaiClick = { id ->
-                            navController.navigate(Routes.cipai(id))
-                        },
-                        onCollectionClick = { id, name ->
-                            navController.navigate(Routes.browse(title = name, collectionId = id))
-                        },
-                        onAuthorClick = { id ->
-                            navController.navigate(Routes.author(id))
-                        },
-                    )
-                }
-
-                composable(Routes.SEARCH) {
-                    SearchScreen(
-                        isTrad = isTrad,
-                        onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
-                    )
-                }
-
-                composable(Routes.COLLECTION) {
-                    CollectionHubScreen(
-                        isTrad = isTrad,
-                        onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
-                        onFolderClick = { id -> navController.navigate(Routes.folder(id)) },
-                    )
-                }
-
-                composable(
-                    route = Routes.FOLDER_DETAIL,
-                    arguments = listOf(navArgument("folderId") { type = NavType.StringType }),
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = {
+                    if (isTopLevel) {
+                        TopAppBar(
+                            title = {
+                                Text(
+                                    text = when (currentRoute) {
+                                        Routes.SEARCH -> bi(isTrad, "拾叶 · 检索", "拾葉 · 檢索")
+                                        Routes.COLLECTION -> bi(isTrad, "拾叶 · 收藏", "拾葉 · 收藏")
+                                        else -> bi(isTrad, "拾叶 · 文库", "拾葉 · 文庫")
+                                    },
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                            },
+                            actions = {
+                                TopTextAction(
+                                    label = if (isTrad) "繁" else "简",
+                                    contentDesc = if (isTrad) {
+                                        bi(isTrad, "切换简体", "切換簡體")
+                                    } else {
+                                        bi(isTrad, "切换繁体", "切換繁體")
+                                    },
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        appSettingsViewModel.toggleGlobalScript()
+                                    },
+                                )
+                                TopTextAction(
+                                    label = bi(isTrad, "排版", "排版"),
+                                    contentDesc = bi(isTrad, "全局默认排版设置", "全局默認排版設置"),
+                                    onClick = { showGlobalSettings = true },
+                                )
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.background,
+                            ),
+                        )
+                    }
+                },
+                bottomBar = {
+                    if (isTopLevel) {
+                        val navigateTop: (String) -> Unit = { route ->
+                            navController.navigate(route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.background,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.navigationBarsPadding()) {
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(52.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ShiikaBottomTab(
+                                        label = bi(isTrad, "文库", "文庫"),
+                                        selected = currentRoute == Routes.LIBRARY || currentRoute == null,
+                                        onClick = { navigateTop(Routes.LIBRARY) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    ShiikaBottomTab(
+                                        label = bi(isTrad, "检索", "檢索"),
+                                        selected = currentRoute == Routes.SEARCH,
+                                        onClick = { navigateTop(Routes.SEARCH) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    ShiikaBottomTab(
+                                        label = bi(isTrad, "收藏", "收藏"),
+                                        selected = currentRoute == Routes.COLLECTION,
+                                        onClick = { navigateTop(Routes.COLLECTION) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+            ) { padding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(if (isTopLevel) padding else PaddingValues()),
                 ) {
-                    FolderDetailScreen(
-                        isTrad = isTrad,
-                        onBack = { navController.popBackStack() },
-                        onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
-                        onAuthorClick = { id -> navController.navigate(Routes.author(id)) },
-                    )
-                }
+                    NavHost(
+                        navController = navController,
+                        startDestination = Routes.LIBRARY,
+                        enterTransition = { tabEnter },
+                        exitTransition = { tabExit },
+                        popEnterTransition = { tabEnter },
+                        popExitTransition = { tabExit },
+                    ) {
+                        composable(
+                            route = Routes.LIBRARY,
+                            enterTransition = { tabEnter },
+                            exitTransition = { tabExit },
+                            popEnterTransition = { tabEnter },
+                            popExitTransition = { tabExit },
+                        ) {
+                            LibraryScreen(
+                                isTrad = isTrad,
+                                onDynastyClick = { id, name ->
+                                    navController.navigate(Routes.browse(title = name, dynastyId = id))
+                                },
+                                onFormClick = { category, label ->
+                                    navController.navigate(Routes.browse(title = label, formCategory = category))
+                                },
+                                onCipaiClick = { id ->
+                                    navController.navigate(Routes.cipai(id))
+                                },
+                                onCollectionClick = { id, name ->
+                                    navController.navigate(Routes.browse(title = name, collectionId = id))
+                                },
+                                onAuthorClick = { id ->
+                                    navController.navigate(Routes.author(id))
+                                },
+                            )
+                        }
 
-                composable(
-                    route = Routes.BROWSE,
-                    arguments = listOf(
-                        navArgument("title") { type = NavType.StringType; defaultValue = "" },
-                        navArgument("dynastyId") { type = NavType.StringType; defaultValue = "" },
-                        navArgument("formCategory") { type = NavType.StringType; defaultValue = "" },
-                        navArgument("collectionId") { type = NavType.StringType; defaultValue = "" },
-                        navArgument("cipaiId") { type = NavType.StringType; defaultValue = "" },
-                        navArgument("authorId") { type = NavType.StringType; defaultValue = "" },
-                    ),
-                ) {
-                    BrowseScreen(
-                        isTrad = isTrad,
-                        onBack = { navController.popBackStack() },
-                        onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
-                    )
-                }
+                        composable(
+                            route = Routes.SEARCH,
+                            enterTransition = { tabEnter },
+                            exitTransition = { tabExit },
+                            popEnterTransition = { tabEnter },
+                            popExitTransition = { tabExit },
+                        ) {
+                            SearchScreen(
+                                isTrad = isTrad,
+                                onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
+                            )
+                        }
 
-                composable(
-                    route = Routes.POEM,
-                    arguments = listOf(navArgument("poemId") { type = NavType.StringType }),
-                ) {
-                    PoemReaderScreen(
-                        onBack = { navController.popBackStack() },
-                        onAuthorClick = { id -> navController.navigate(Routes.author(id)) },
-                        onCipaiClick = { id -> navController.navigate(Routes.cipai(id)) },
-                        onCollectionClick = { colId, colName ->
-                            navController.navigate(Routes.browse(title = colName, collectionId = colId))
-                        },
-                    )
-                }
+                        composable(
+                            route = Routes.COLLECTION,
+                            enterTransition = { tabEnter },
+                            exitTransition = { tabExit },
+                            popEnterTransition = { tabEnter },
+                            popExitTransition = { tabExit },
+                        ) {
+                            CollectionHubScreen(
+                                isTrad = isTrad,
+                                onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
+                                onFolderClick = { id -> navController.navigate(Routes.folder(id)) },
+                            )
+                        }
 
-                composable(
-                    route = Routes.AUTHOR,
-                    arguments = listOf(navArgument("authorId") { type = NavType.StringType }),
-                ) {
-                    AuthorDetailScreen(
-                        isTrad = isTrad,
-                        onBack = { navController.popBackStack() },
-                        onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
-                    )
-                }
+                        composable(
+                            route = Routes.FOLDER_DETAIL,
+                            arguments = listOf(navArgument("folderId") { type = NavType.StringType }),
+                            enterTransition = { detailEnter },
+                            exitTransition = { ExitTransition.None },
+                            popEnterTransition = { EnterTransition.None },
+                            popExitTransition = { detailPopExit },
+                        ) {
+                            FolderDetailScreen(
+                                isTrad = isTrad,
+                                onBack = { navController.popBackStack() },
+                                onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
+                                onAuthorClick = { id -> navController.navigate(Routes.author(id)) },
+                            )
+                        }
 
-                composable(
-                    route = Routes.CIPAI,
-                    arguments = listOf(navArgument("cipaiId") { type = NavType.StringType }),
-                ) {
-                    CipaiDetailScreen(
-                        isTrad = isTrad,
-                        onBack = { navController.popBackStack() },
-                        onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
-                    )
+                        composable(
+                            route = Routes.BROWSE,
+                            arguments = listOf(
+                                navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                                navArgument("dynastyId") { type = NavType.StringType; defaultValue = "" },
+                                navArgument("formCategory") { type = NavType.StringType; defaultValue = "" },
+                                navArgument("collectionId") { type = NavType.StringType; defaultValue = "" },
+                                navArgument("cipaiId") { type = NavType.StringType; defaultValue = "" },
+                                navArgument("authorId") { type = NavType.StringType; defaultValue = "" },
+                            ),
+                            enterTransition = { detailEnter },
+                            exitTransition = { ExitTransition.None },
+                            popEnterTransition = { EnterTransition.None },
+                            popExitTransition = { detailPopExit },
+                        ) {
+                            BrowseScreen(
+                                isTrad = isTrad,
+                                onBack = { navController.popBackStack() },
+                                onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
+                            )
+                        }
+
+                        composable(
+                            route = Routes.POEM,
+                            arguments = listOf(navArgument("poemId") { type = NavType.StringType }),
+                            enterTransition = { poemEnter },
+                            exitTransition = { ExitTransition.None },
+                            popEnterTransition = { EnterTransition.None },
+                            popExitTransition = { poemPopExit },
+                        ) {
+                            PoemReaderScreen(
+                                onBack = { navController.popBackStack() },
+                                onAuthorClick = { id -> navController.navigate(Routes.author(id)) },
+                                onCipaiClick = { id -> navController.navigate(Routes.cipai(id)) },
+                                onCollectionClick = { colId, colName ->
+                                    navController.navigate(Routes.browse(title = colName, collectionId = colId))
+                                },
+                            )
+                        }
+
+                        composable(
+                            route = Routes.AUTHOR,
+                            arguments = listOf(navArgument("authorId") { type = NavType.StringType }),
+                            enterTransition = { detailEnter },
+                            exitTransition = { ExitTransition.None },
+                            popEnterTransition = { EnterTransition.None },
+                            popExitTransition = { detailPopExit },
+                        ) {
+                            AuthorDetailScreen(
+                                isTrad = isTrad,
+                                onBack = { navController.popBackStack() },
+                                onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
+                            )
+                        }
+
+                        composable(
+                            route = Routes.CIPAI,
+                            arguments = listOf(navArgument("cipaiId") { type = NavType.StringType }),
+                            enterTransition = { detailEnter },
+                            exitTransition = { ExitTransition.None },
+                            popEnterTransition = { EnterTransition.None },
+                            popExitTransition = { detailPopExit },
+                        ) {
+                            CipaiDetailScreen(
+                                isTrad = isTrad,
+                                onBack = { navController.popBackStack() },
+                                onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
+                            )
+                        }
+                    }
                 }
+            }
+
+            if (showGlobalSettings) {
+                AppearanceSheet(
+                    effective = effectiveGlobal,
+                    isPoemOverrideMode = false,
+                    onDismiss = { showGlobalSettings = false },
+                    onWritingModeChange = appSettingsViewModel::setWritingMode,
+                    onScriptModeChange = appSettingsViewModel::setScriptMode,
+                    onThemeChange = appSettingsViewModel::setReaderTheme,
+                    onFontSizeChange = appSettingsViewModel::setFontSizeSp,
+                    onLineHeightChange = appSettingsViewModel::setLineHeightMultiplier,
+                    onLetterSpacingChange = appSettingsViewModel::setLetterSpacingEm,
+                    onPagePaddingChange = appSettingsViewModel::setPagePaddingDp,
+                    onlineWikiConsent = onlineWikiConsent,
+                    onOnlineWikiConsentChange = appSettingsViewModel::setOnlineWikiConsent,
+                )
             }
         }
     }
+}
 
-    if (showGlobalSettings) {
-        AppearanceSheet(
-            effective = effectiveGlobal,
-            isPoemOverrideMode = false,
-            onDismiss = { showGlobalSettings = false },
-            onWritingModeChange = appSettingsViewModel::setWritingMode,
-            onScriptModeChange = appSettingsViewModel::setScriptMode,
-            onThemeChange = appSettingsViewModel::setReaderTheme,
-            onFontSizeChange = appSettingsViewModel::setFontSizeSp,
-            onLineHeightChange = appSettingsViewModel::setLineHeightMultiplier,
-            onLetterSpacingChange = appSettingsViewModel::setLetterSpacingEm,
-            onPagePaddingChange = appSettingsViewModel::setPagePaddingDp,
-            onlineWikiConsent = onlineWikiConsent,
-            onOnlineWikiConsentChange = appSettingsViewModel::setOnlineWikiConsent,
+@Composable
+private fun TopTextAction(
+    label: String,
+    contentDesc: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
+            .semantics { contentDescription = contentDesc }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import me.yuuhi39.shiika.ui.common.bi
 import me.yuuhi39.shiika.ui.common.folderTypeLabel
+import me.yuuhi39.shiika.ui.theme.ResponsiveContentBox
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,16 +77,15 @@ fun FolderDetailScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.background,
                 ),
             )
         },
     ) { padding ->
+        ResponsiveContentBox(modifier = Modifier.padding(padding)) {
         if (entries.isEmpty()) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -98,9 +98,7 @@ fun FolderDetailScreen(
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier = Modifier.fillMaxSize(),
             ) {
                 items(entries, key = { it.bookmark.id }) { item ->
                     when (item) {
@@ -219,6 +217,7 @@ fun FolderDetailScreen(
                     }
                 }
             }
+        }
         }
     }
 }

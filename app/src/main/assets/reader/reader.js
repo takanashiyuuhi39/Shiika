@@ -420,6 +420,51 @@
       root.appendChild(footer);
     }
 
+    // DESIGN.md §5.3: End-of-poem colophon (collections · form), strictly non-content.
+    var collections = Array.isArray(payload.collections) ? payload.collections : [];
+    var formLabel = payload.formLabel ? String(payload.formLabel) : "";
+    if (collections.length > 0 || formLabel) {
+      var colophon = markNonContent(document.createElement("footer"));
+      colophon.className = "poem-colophon";
+      var hasColophonItem = false;
+
+      for (i = 0; i < collections.length; i++) {
+        var col = collections[i];
+        if (!col || !col.name) continue;
+        if (hasColophonItem) appendMetaSep(colophon, " · ");
+        var colLink = markNonContent(document.createElement("span"));
+        colLink.className = "colophon-link";
+        colLink.setAttribute("role", "button");
+        colLink.setAttribute("data-entity-type", "collection");
+        colLink.setAttribute("data-entity-id", col.id || "");
+        var colText = String(col.name);
+        if (col.note) colText += "（" + col.note + "）";
+        colLink.appendChild(document.createTextNode(colText));
+        if (col.id) {
+          colLink.addEventListener("click", (function (cid) {
+            return function (ev) {
+              var sel = window.getSelection();
+              if (sel && !sel.isCollapsed) return;
+              ev.stopPropagation();
+              var b = bridge();
+              if (b && b.onEntityClick) b.onEntityClick("collection", cid);
+            };
+          })(col.id));
+        }
+        colophon.appendChild(colLink);
+        hasColophonItem = true;
+      }
+
+      if (formLabel) {
+        if (hasColophonItem) appendMetaSep(colophon, " · ");
+        var formSpan = markNonContent(document.createElement("span"));
+        formSpan.appendChild(document.createTextNode(formLabel));
+        colophon.appendChild(formSpan);
+      }
+
+      root.appendChild(colophon);
+    }
+
     resetScrollOrigin();
   }
 
