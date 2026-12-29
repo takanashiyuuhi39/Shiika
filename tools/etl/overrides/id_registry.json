@@ -1,0 +1,35 @@
+{
+  "authors": {
+    "pre_qin:佚名": "author:pre_qin:anonymous",
+    "han:佚名": "author:han:anonymous",
+    "tang:杜牧": "author:tang:du_mu",
+    "tang:王之涣": "author:tang:wang_zhi_huan",
+    "song_north:苏轼": "author:song_north:su_shi",
+    "song_north:李清照": "author:song:li_qing_zhao",
+    "song_south:李清照": "author:song:li_qing_zhao",
+    "yuan:马致远": "author:yuan:ma_zhi_yuan",
+    "yuan:白朴": "author:yuan:bai_pu",
+    "yuan:关汉卿": "author:yuan:guan_han_qing",
+    "modern_pre_1949:秋瑾": "author:modern_pre_1949:qiu_jin",
+    "modern_pre_1949:鲁迅": "author:modern_pre_1949:lu_xun"
+  },
+  "poems": {
+    "sample:101": "poem:pre_qin:anonymous:tao_yao",
+    "sample:102": "poem:pre_qin:anonymous:zi_jin",
+    "sample:201": "poem:han:anonymous:jiang_nan",
+    "sample:202": "poem:han:anonymous:chang_ge_xing",
+    "sample:301": "poem:tang:du_mu:qiu_xi",
+    "sample:302": "poem:tang:wang_zhi_huan:deng_guan_que_lou",
+    "sample:401": "poem:song_north:su_shi:shui_diao_ge_tou_ming_yue",
+    "sample:402": "poem:song:li_qing_zhao:ru_meng_ling_zuo_ye",
+    "sample:501": "poem:yuan:ma_zhi_yuan:tian_jing_sha_qiu_si",
+    "sample:502": "poem:yuan:bai_pu:tian_jing_sha_qiu",
+    "sample:503": "poem:yuan:guan_han_qing:si_kuai_yu_xian_shi_1",
+    "sample:601": "poem:modern_pre_1949:qiu_jin:dui_jiu",
+    "sample:602": "poem:modern_pre_1949:lu_xun:zi_ti_xiao_xiang"
+  },
+  "redirects": [
+    {"old_id":"poem:tang:du_mu:qiu_xi_old","new_id":"poem:tang:du_mu:qiu_xi","entity_type":"POEM"},
+    {"old_id":"author:song:su_dong_po","new_id":"author:song_north:su_shi","entity_type":"AUTHOR"}
+  ]
+}

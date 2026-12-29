@@ -1,0 +1,23 @@
+{
+  "dynasties": [
+    {"id":"pre_qin","name":"先秦","end_year":-221},
+    {"id":"han","name":"汉","start_year":-202,"end_year":220},
+    {"id":"tang","name":"唐","start_year":618,"end_year":907},
+    {"id":"song","name":"宋","start_year":960,"end_year":1279},
+    {"id":"song_north","name":"北宋","parent_id":"song","start_year":960,"end_year":1127},
+    {"id":"song_south","name":"南宋","parent_id":"song","start_year":1127,"end_year":1279},
+    {"id":"yuan","name":"元","start_year":1271,"end_year":1368},
+    {"id":"modern_pre_1949","name":"近代","end_year":1949}
+  ],
+  "cipai": [
+    {"id":"cipai:shui_diao_ge_tou","name":"水调歌头","aliases":["元会曲"]},
+    {
+      "id":"cipai:ru_meng_ling","name":"如梦令","aliases":["忆仙姿","宴桃源"],
+      "patterns":[
+        {"source":"LONGPU","variant_name":"定格","char_count":33,
+         "pattern_text":"六、六、五、六、二、二、六。五仄韵，一叠韵。",
+         "example_author":"李存勖"}
+      ]
+    }
+  ]
+}

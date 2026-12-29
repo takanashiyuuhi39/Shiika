@@ -1,4 +1,4 @@
-package app.shiika.data
+package me.yuuhi39.shiika.data
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
@@ -8,8 +8,10 @@ import androidx.room.RoomDatabase
     entities = [
         Poem::class, Author::class, CipaiInfo::class, PoetryCollection::class,
         PoemCollection::class, PoemVariant::class, FeaturedLine::class,
+        Dynasty::class, AuthorAlias::class, CipaiAlias::class, CipaiPattern::class,
+        EntityRedirect::class,
     ],
-    version = 1,
+    version = 2,
 )
 abstract class PoetryCoreDatabase : RoomDatabase() {
     abstract fun poems(): PoemDao
@@ -17,8 +19,8 @@ abstract class PoetryCoreDatabase : RoomDatabase() {
 
 @Database(
     entities = [Folder::class, Bookmark::class, Excerpt::class, Note::class, WikiCache::class],
-    version = 1,
+    version = 2,
 )
 abstract class UserDataDatabase : RoomDatabase() {
-    abstract fun folders(): FolderDao
+    abstract fun library(): LibraryDao
 }

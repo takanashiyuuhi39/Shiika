@@ -1,4 +1,4 @@
-package app.shiika
+package me.yuuhi39.shiika
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity

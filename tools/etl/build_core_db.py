@@ -1,75 +1,57 @@
-"""Build Shiika's versioned Room asset from local JSON, without network access."""
+"""Build the offline Room v2 database and a CSV review queue from local JSON."""
 import argparse
+import csv
 import hashlib
 import json
-import re
+import shutil
 import sqlite3
 import tempfile
+from collections import defaultdict
 from contextlib import closing
+from difflib import SequenceMatcher
 from pathlib import Path
 
-from opencc import OpenCC
+from text_rules import (HERE, OVERRIDES, ROOT, SIMP, featured_lines, pair, parse_paragraph,
+                        token_groups, tokens, utf16)
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
-SCHEMA = ROOT / "core/data/schemas/app.shiika.data.PoetryCoreDatabase/1.json"
+SCHEMA = ROOT / "core/data/schemas/me.yuuhi39.shiika.data.PoetryCoreDatabase/2.json"
 ASSET = ROOT / "app/src/main/assets/databases/poetry_core.db"
-DYNASTIES = {"先秦": 1, "汉": 2, "唐": 3, "宋": 4, "元": 5, "近代": 6}
-SIMP = OpenCC("t2s").convert
-TRAD = OpenCC("s2t").convert
-VARIANT = re.compile(
-    r"[（(]\s*([^（）()，。！？；：:\s]*?)\s*一作\s*[:：]?\s*"
-    r"[「『“\"]?([^（）()「」『』“”\"\s]+?)[」』”\"]?\s*[）)]"
-)
+OUTPUT = HERE / "output" / "poetry_core.db"
+FORMS = {
+    "四言诗": ("SHI", "GUTI"), "古体诗": ("SHI", "GUTI"), "乐府": ("SHI", "YUEFU"),
+    "五言绝句": ("SHI", "WUJUE"), "七言绝句": ("SHI", "QIJUE"),
+    "五言律诗": ("SHI", "WULV"), "七言律诗": ("SHI", "QILV"),
+    "词": ("CI", "CI"), "曲": ("QU", "XIAOLING"), "散曲小令": ("QU", "XIAOLING"),
+    "套数": ("QU", "TAOSHU"), "杂剧": ("QU", "ZAJU"), "赋": ("FU", "FU"),
+    "现代诗": ("MODERN", "MODERN"),
+}
 
 
-def stable_id(*keys):
-    # Keep user references stable when an unrelated input file is added or filtered.
-    digest = hashlib.blake2b("\0".join(keys).encode(), digest_size=8).digest()
-    return int.from_bytes(digest, "big") & ((1 << 63) - 1)
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def utf16_len(text):
-    return len(text.encode("utf-16-le")) // 2
+def records(source):
+    files = sorted(source.rglob("*.json")) if source.is_dir() else [source]
+    for path in files:
+        data = load(path)
+        yield from data if isinstance(data, list) else [data]
 
 
-def parse_paragraph(text):
-    """Resolve inline (一作X) or explicit (Y 一作：X) against the cleaned paragraph."""
-    text = SIMP(text.strip())
-    clean, variants, cursor = "", [], 0
-    for match in VARIANT.finditer(text):
-        clean += text[cursor:match.start()]
-        base, alt = match.groups()
-        if not base:
-            # The abbreviated notation assumes an equal-length reading immediately before it.
-            base = clean.rstrip("，。！？；、")[-len(alt):]
-        start = clean.rfind(base)
-        if not base or start < 0 or re.search(r"[，。！？；、\s]", base):
-            raise ValueError(f"Cannot locate variant in {text!r}")
-        offset = utf16_len(clean[:start])
-        variants.append((offset, offset + utf16_len(base), base, alt, match[0]))
-        cursor = match.end()
-    clean += text[cursor:]
-    if not clean or re.search(r"[（(][^（）()]*一作", clean):
-        raise ValueError(f"Invalid paragraph or unresolved variant: {text!r}")
-    return clean, variants
+def stable(kind, *parts):
+    key = json.dumps(parts, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return kind + ":" + hashlib.blake2b(key.encode(), digest_size=12).hexdigest()
 
 
-def featured_lines(paragraphs):
-    """Keep short complete sentences with two or three substantial clauses."""
-    seen = set()
-    for paragraph in paragraphs:
-        for line in re.findall(r"[^。！？；]+[。！？]", paragraph):
-            line = line.strip()
-            clauses = re.split("[，、]", line[:-1])
-            if (2 <= len(clauses) <= 3 and all(3 <= len(s) <= 10 and s.isalpha() for s in clauses)
-                    and line not in seen):
-                seen.add(line)
-                yield line
+def insert(db, table, **fields):
+    # Only schema column names are interpolated. Values are always bound.
+    names = ",".join('"' + key.replace('"', '""') + '"' for key in fields)
+    placeholders = ",".join("?" for _ in fields)
+    db.execute(f"INSERT INTO {table}({names}) VALUES({placeholders})", tuple(fields.values()))
 
 
 def create_schema(db):
-    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))["database"]
+    schema = load(SCHEMA)["database"]
     for entity in schema["entities"]:
         for item in [entity, *entity.get("indices", [])]:
             db.execute(item["createSql"].replace("${TABLE_NAME}", entity["tableName"]))
@@ -77,120 +59,236 @@ def create_schema(db):
         db.execute(sql)
     db.execute(f"PRAGMA user_version = {schema['version']}")
     db.execute("""CREATE VIRTUAL TABLE poem_fts USING fts5(
-        title_simp, title_trad, content_simp, content_trad, collection_names,
+        poem_id UNINDEXED, title_tokens, content_tokens, author_tokens, collection_tokens,
         tokenize='unicode61'
     )""")
 
 
-def records(source):
-    files = sorted(source.rglob("*.json")) if source.is_dir() else [source]
-    if not files:
-        raise ValueError(f"No JSON files under {source}")
-    for path in files:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
-        yield from data if isinstance(data, list) else [data]
+def catalog(db):
+    data = load(HERE / "raw/catalog.json")
+    dynasties, tunes = {}, {}
+    for order, row in enumerate(data["dynasties"]):
+        name, trad = pair(row.pop("name"), "SIMP")
+        insert(db, "dynasties", **row, name_simp=name, name_trad=trad, sort_order=order)
+        dynasties[name] = row["id"]
+    for row in data["cipai"]:
+        key = row["id"]
+        name, trad = pair(row["name"], "SIMP")
+        insert(db, "cipai_info", id=key, canonical_name_simp=name, canonical_name_trad=trad,
+               origin=row.get("origin"), notes=row.get("notes"))
+        tunes[name] = key
+        for alias in row.get("aliases", []):
+            simp, trad = pair(alias, "SIMP")
+            insert(db, "cipai_aliases", id=stable("cipai_alias", key, simp), cipai_id=key,
+                   alias_simp=simp, alias_trad=trad)
+            tunes[simp] = key
+        for pattern in row.get("patterns", []):
+            pattern_id = stable("pattern", key, pattern["source"], pattern["variant_name"])
+            insert(db, "cipai_patterns", id=pattern_id, cipai_id=key, **pattern)
+    return dynasties, tunes
 
 
-def eligible(row, max_death_year):
-    year = row.get("year")
-    if year is not None and int(year) > 1949:
-        return False
-    if SIMP(row["dynasty"]) == "近代":
-        death = row.get("death_year")
-        if death is None or not 0 < int(death) <= max_death_year:
-            return False
-        if year is None and int(death) > 1949:
-            return False  # Without a year this may be a post-1949 work.
-    return True
+def rejection(row, modern, cutoff):
+    if modern:
+        death = str(row.get("death_year") or "")
+        if not death.isdecimal() or int(death) <= 0:
+            return "missing_death_year"
+        if int(death) > cutoff:
+            return "death_year_exceeded"
+        if not row.get("year") and int(death) > 1949:
+            return "unknown_work_year"
+    if row.get("year") and int(row["year"]) > 1949:
+        return "post_1949"
+    if not (row.get("author") or "").strip():
+        return "missing_author"
+    if not (row.get("title") or "").strip() or not row.get("paragraphs"):
+        return "missing_text"
+    return None
 
 
-def add_poem(db, row):
-    dynasty = SIMP(row["dynasty"])
-    epoch = DYNASTIES[dynasty]
-    author, title = SIMP(row["author"].strip()), SIMP(row["title"].strip())
-    raw = row["paragraphs"]
-    if not author or not title or not isinstance(raw, list) or not raw:
-        raise ValueError(f"Missing title, author or paragraphs: {row}")
-    poem_id = row.get("id", stable_id(dynasty, author, title))
-    author_id = stable_id(dynasty, author)
-    db.execute("""INSERT INTO authors(id,name_simp,name_trad,dynasty_id,birth_year,death_year)
-                  VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING""",
-               (author_id, author, TRAD(author), epoch, row.get("birth_year"), row.get("death_year")))
-    cipai_id = None
-    if row.get("cipai"):
-        name = SIMP(row["cipai"])
-        cipai_id = stable_id(name)
-        db.execute("""INSERT INTO cipai_info(id,name_simp,name_trad)
-                      VALUES(?,?,?) ON CONFLICT(id) DO NOTHING""", (cipai_id, name, TRAD(name)))
+class Corpus:
+    def __init__(self, db, cutoff, report):
+        self.db, self.cutoff, self.report = db, cutoff, report
+        self.registry = load(OVERRIDES / "id_registry.json")
+        self.patch = load(OVERRIDES / "manual_patch.json")
+        self.dynasties, self.tunes = catalog(db)
+        self.authors = {}
+        self.collections = {}
+        self.poems = set()
+        self.previous = defaultdict(list)
 
-    parsed = [parse_paragraph(p) for p in raw]
-    paragraphs = [p for p, _ in parsed]
-    content = "\n".join(paragraphs)
-    lines = list(featured_lines(paragraphs))
-    title_trad, content_trad = TRAD(title), TRAD(content)
-    db.execute("""INSERT INTO poems(id,title_simp,title_trad,author_id,dynasty_id,genre,cipai_id,
-                  year_hint,content_simp,content_trad,notes,translation,appreciation,is_featured)
-                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-               (poem_id, title, title_trad, author_id, epoch, SIMP(row["genre"]), cipai_id,
-                str(row.get("year") or dynasty), content, content_trad, row.get("notes"),
-                row.get("translation"), row.get("appreciation"), bool(lines)))
-    for index, (_, variants) in enumerate(parsed):
-        db.executemany("""INSERT INTO poem_variants(poem_id,paragraph_index,start_offset,end_offset,
-                          base_text,variant_text,source_note) VALUES(?,?,?,?,?,?,?)""",
-                       [(poem_id, index, *v) for v in variants])
-    db.executemany("""INSERT INTO featured_lines(poem_id,text_simp,text_trad,author_name,title)
-                      VALUES(?,?,?,?,?)""",
-                   [(poem_id, line, TRAD(line), author, title) for line in lines])
+    def author(self, row, epoch, script):
+        name, trad = pair(row["author"].strip(), script)
+        key = self.registry["authors"].get(f"{epoch}:{name}", stable("author", epoch, name))
+        if key not in self.authors:
+            metadata = {k: row.get(k) for k in ("birth_year", "death_year", "dynasty_span",
+                                               "courtesy_name", "local_bio", "wiki_title")}
+            metadata["primary_dynasty_id"] = epoch
+            metadata.update(self.patch["authors"].get(key, {}))
+            aliases = metadata.pop("aliases", row.get("aliases", {}))
+            insert(self.db, "authors", id=key, name_simp=name, name_trad=trad, **metadata)
+            words = [name]
+            for alias, kind in sorted(aliases.items()):
+                simp, alt = pair(alias, "SIMP")
+                insert(self.db, "author_aliases", id=stable("alias", key, simp), author_id=key,
+                       alias_simp=simp, alias_trad=alt, alias_type=kind)
+                words.append(simp)
+            self.authors[key] = words
+        return key
 
-    names = []
-    for entry in row.get("collections", []):
-        if isinstance(entry, str):
-            entry = {"name": entry}
-        name = SIMP(entry["name"])
-        key = stable_id(name)
-        db.execute("""INSERT INTO collections(id,name_simp,name_trad)
-                      VALUES(?,?,?) ON CONFLICT(id) DO NOTHING""", (key, name, TRAD(name)))
-        db.execute("INSERT INTO poem_collections(poem_id,collection_id,note) VALUES(?,?,?)",
-                   (poem_id, key, entry.get("note")))
-        names.extend([name, TRAD(name)])
+    def link(self, poem_id, entries, script):
+        names = []
+        for entry in entries:
+            entry = {"name": entry} if isinstance(entry, str) else entry
+            name, trad = pair(entry["name"], script)
+            if name not in self.collections:
+                key = stable("collection", name)
+                insert(self.db, "collections", id=key, name_simp=name, name_trad=trad,
+                       description=entry.get("description"), dynasty_hint=entry.get("dynasty_hint"))
+                self.collections[name] = key
+            insert(self.db, "poem_collections", poem_id=poem_id,
+                   collection_id=self.collections[name], note=entry.get("note"))
+            names.append(name)
+        return names
 
-    # unicode61 normally treats an uninterrupted Chinese sentence as a single token.
-    # Only the index uses spaces. PoemDao builds the corresponding quoted phrase.
-    fields = [" ".join(s) for s in (title, title_trad, content, content_trad)]
-    # An extra token prevents a phrase spanning two unrelated collection names.
-    fields.append(" boundary ".join(" ".join(name) for name in dict.fromkeys(names)))
-    db.execute("INSERT INTO poem_fts(rowid,title_simp,title_trad,content_simp,content_trad,"
-               "collection_names) VALUES(?,?,?,?,?,?)", (poem_id, *fields))
+    def add(self, raw):
+        source = str(raw.get("source_id") or raw.get("id") or
+                     stable("source", raw.get("dynasty"), raw.get("author"), raw.get("title")))
+        key = self.registry["poems"].get(source, stable("poem", source))
+        row = {**raw, **self.patch["poems"].get(key, {})}
+
+        def warn(reason, detail=""):
+            self.report.writerow([source, row.get("title"), row.get("author"), reason, detail])
+
+        dynasty = SIMP(row.get("dynasty") or "")
+        epoch = self.dynasties.get(dynasty)
+        genre = SIMP(row.get("genre") or "")
+        form, subgenre = FORMS.get(genre, ("CI", "CI") if row.get("cipai") else ("SHI", "GUTI"))
+        form = row.get("form_category", form)
+        modern = epoch == "modern_pre_1949" or form == "MODERN"
+        problem = rejection(row, modern, self.cutoff)
+        if problem:
+            warn(problem, row.get("death_year"))
+            return
+        if not epoch:
+            warn("unknown_dynasty", dynasty)
+            return
+        if key in self.poems:
+            warn("possible_duplicate", key)
+            return
+        script = row.get("source_script", "SIMP")
+        title, title_trad = pair(row["title"].strip(), script)
+        tune = None
+        if form == "CI":
+            name = SIMP(row.get("cipai") or title.split("·")[0])
+            tune = self.tunes.get(name)
+            if not tune:
+                warn("unmatched_cipai", name)
+        if not isinstance(row["paragraphs"], list):
+            raise ValueError(f"{source}: paragraphs must be an array")
+        paragraphs, spans, variants = [], [], list(row.get("variants", []))
+        candidates = []
+        notes = [row["notes"]] if row.get("notes") else []
+        for index, text in enumerate(row["paragraphs"]):
+            clean, fillers, readings, unknown = parse_paragraph(text.strip(), index, form == "QU")
+            if unknown:
+                notes.extend(unknown)
+                warn("unknown_brackets", " ".join(unknown))
+            else:
+                candidates.append(clean)
+            paragraphs.append(clean)
+            spans.extend(fillers)
+            variants.extend(readings)
+        if not any(paragraphs):
+            warn("missing_text")
+            return
+        content, trad = pair("\n".join(paragraphs), script)
+        simple_lines = content.split("\n")
+        if any(utf16(a) != utf16(b) for a, b in zip(simple_lines, trad.split("\n"))):
+            raise ValueError(f"{source}: conversion changed UTF-16 offsets")
+        author_id = self.author(row, epoch, script)
+        normalized = tokens(content).replace(" ", "")
+        for old_id, other in self.previous[author_id]:
+            similarity = SequenceMatcher(None, normalized, other, autojunk=False)
+            if similarity.real_quick_ratio() >= 0.9 and similarity.ratio() >= 0.9:
+                warn("possible_duplicate", old_id)
+        self.previous[author_id].append((key, normalized))
+
+        preface = pair(row["preface"], script) if row.get("preface") else (None, None)
+        lines = list(featured_lines(candidates))
+        insert(self.db, "poems", id=key, title_simp=title, title_trad=title_trad,
+               author_id=author_id, dynasty_id=epoch, form_category=form,
+               subgenre=row.get("subgenre", subgenre), cipai_id=tune, gongdiao=row.get("gongdiao"),
+               qupai_name=row.get("qupai_name"), year_hint=row.get("year_hint", row.get("year")),
+               preface_simp=preface[0], preface_trad=preface[1], attribution_note=row.get("attribution_note"),
+               source_script=script, chenzi_spans_json=json.dumps(spans) if spans else None,
+               content_simp=content, content_trad=trad, notes="\n".join(notes) or None,
+               translation=row.get("translation"), appreciation=row.get("appreciation"),
+               is_featured=bool(lines))
+        self.poems.add(key)
+        for variant in variants:
+            if variant["granularity"] == "INLINE":
+                paragraph = simple_lines[variant["paragraph_index"]].encode("utf-16-le")
+                selection = paragraph[variant["start_offset"] * 2:variant["end_offset"] * 2]
+                if selection.decode("utf-16-le") != variant["base_text"]:
+                    raise ValueError(f"{source}: invalid variant {variant}")
+            insert(self.db, "poem_variants", id=stable("variant", key, variant), poem_id=key, **variant)
+        words = self.authors[author_id]
+        for line in lines:
+            simp, alt = pair(line, script)
+            insert(self.db, "featured_lines", id=stable("line", key, simp), poem_id=key,
+                   text_simp=simp, text_trad=alt, author_name=words[0], title=title)
+        names = self.link(key, row.get("collections", []), script)
+        insert(self.db, "poem_fts", poem_id=key, title_tokens=tokens(title),
+               content_tokens=tokens(content), author_tokens=token_groups(words),
+               collection_tokens=token_groups(names))
+
+    def redirects(self):
+        for item in self.registry["redirects"]:
+            ids = {"POEM": self.poems, "AUTHOR": self.authors}[item["entity_type"]]
+            if item["old_id"] in ids:
+                raise ValueError(f"Cannot redirect a live ID: {item}")
+            if item["new_id"] in ids:
+                insert(self.db, "entity_redirects", **item)
 
 
 def build(source, output, max_death_year):
     output.parent.mkdir(parents=True, exist_ok=True)
+    report = output.with_name("anomalies_report.csv")
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         path = Path(tmp) / "core.db"
-        with closing(sqlite3.connect(path)) as db, db:
+        with report.open("w", encoding="utf-8-sig", newline="") as out, closing(sqlite3.connect(path)) as db, db:
+            writer = csv.writer(out)
+            writer.writerow(["source_id", "title", "author", "reason", "detail"])
             db.execute("PRAGMA foreign_keys = ON")
             create_schema(db)
-            skipped = 0
-            for row in records(source):
-                if eligible(row, max_death_year):
-                    add_poem(db, row)
-                else:
-                    skipped += 1
+            corpus = Corpus(db, max_death_year, writer)
+            rows = sorted(records(source), key=lambda r: json.dumps(r, sort_keys=True, ensure_ascii=False))
+            for row in rows:
+                corpus.add(row)
+            corpus.redirects()
             db.execute("INSERT INTO poem_fts(poem_fts) VALUES('integrity-check')")
+            if not corpus.poems:
+                raise ValueError(f"No eligible poems. Existing asset preserved. See {report}")
             counts = {t: db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in
                       ("poems", "authors", "poem_collections", "poem_variants", "featured_lines", "poem_fts")}
-            if not counts["poems"]:
-                raise ValueError("No eligible poems, refusing to replace the asset")
         path.replace(output)
-    print(output)
-    print(" ".join(f"{key}={n}" for key, n in counts.items()), f"skipped={skipped}")
+    print(" ".join(f"{k}={v}" for k, v in counts.items()), f"skipped={len(rows)-counts['poems']}")
+    print(output, report, sep="\n")
+    return report
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=HERE / "sample")
-    parser.add_argument("--output", type=Path, default=ASSET)
-    parser.add_argument("--max-death-year", type=int, default=1975,
-                        help="Inclusive cutoff for modern authors (default: %(default)s)")
+    parser.add_argument("--output", type=Path, help="Custom database path (does not publish to APK assets)")
+    parser.add_argument("--max-death-year", type=int, default=1975, help="Inclusive cutoff (default: %(default)s)")
     args = parser.parse_args()
-    build(args.input, args.output, args.max_death_year)
+    build(args.input, args.output or OUTPUT, args.max_death_year)
+    if not args.output:
+        ASSET.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ASSET.parent) as tmp:
+            staged = Path(tmp) / ASSET.name
+            shutil.copyfile(OUTPUT, staged)
+            staged.replace(ASSET)
+        print(ASSET)

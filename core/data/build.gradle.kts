@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "app.shiika.data"
+    namespace = "me.yuuhi39.shiika.data"
     compileSdk = 35
     defaultConfig { minSdk = 26 }
     compileOptions {

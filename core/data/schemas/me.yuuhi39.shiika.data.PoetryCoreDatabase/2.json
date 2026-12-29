@@ -1,0 +1,911 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "2ff14d4cb4699a6d9e4b28207c8fd23d",
+    "entities": [
+      {
+        "tableName": "poems",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `title_simp` TEXT NOT NULL, `title_trad` TEXT NOT NULL, `author_id` TEXT NOT NULL, `dynasty_id` TEXT NOT NULL, `form_category` TEXT NOT NULL, `subgenre` TEXT NOT NULL, `gongdiao` TEXT, `qupai_name` TEXT, `preface_simp` TEXT, `preface_trad` TEXT, `attribution_note` TEXT, `source_script` TEXT NOT NULL, `chenzi_spans_json` TEXT, `cipai_id` TEXT, `year_hint` TEXT, `content_simp` TEXT NOT NULL, `content_trad` TEXT NOT NULL, `notes` TEXT, `translation` TEXT, `appreciation` TEXT, `is_featured` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`dynasty_id`) REFERENCES `dynasties`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`author_id`) REFERENCES `authors`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`cipai_id`) REFERENCES `cipai_info`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titleSimp",
+            "columnName": "title_simp",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titleTrad",
+            "columnName": "title_trad",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authorId",
+            "columnName": "author_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dynastyId",
+            "columnName": "dynasty_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "formCategory",
+            "columnName": "form_category",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "subgenre",
+            "columnName": "subgenre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "gongdiao",
+            "columnName": "gongdiao",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "qupaiName",
+            "columnName": "qupai_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "prefaceSimp",
+            "columnName": "preface_simp",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "prefaceTrad",
+            "columnName": "preface_trad",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "attributionNote",
+            "columnName": "attribution_note",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sourceScript",
+            "columnName": "source_script",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chenziSpansJson",
+            "columnName": "chenzi_spans_json",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cipaiId",
+            "columnName": "cipai_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "yearHint",
+            "columnName": "year_hint",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "contentSimp",
+            "columnName": "content_simp",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "contentTrad",
+            "columnName": "content_trad",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "translation",
+            "columnName": "translation",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "appreciation",
+            "columnName": "appreciation",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isFeatured",
+            "columnName": "is_featured",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_poems_author_id",
+            "unique": false,
+            "columnNames": [
+              "author_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_poems_author_id` ON `${TABLE_NAME}` (`author_id`)"
+          },
+          {
+            "name": "index_poems_cipai_id",
+            "unique": false,
+            "columnNames": [
+              "cipai_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_poems_cipai_id` ON `${TABLE_NAME}` (`cipai_id`)"
+          },
+          {
+            "name": "index_poems_dynasty_id",
+            "unique": false,
+            "columnNames": [
+              "dynasty_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_poems_dynasty_id` ON `${TABLE_NAME}` (`dynasty_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "dynasties",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "dynasty_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "authors",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "author_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "cipai_info",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "cipai_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "authors",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name_simp` TEXT NOT NULL, `name_trad` TEXT NOT NULL, `primary_dynasty_id` TEXT NOT NULL, `dynasty_span` TEXT, `wiki_title` TEXT, `courtesy_name` TEXT, `birth_year` INTEGER, `death_year` INTEGER, `local_bio` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`primary_dynasty_id`) REFERENCES `dynasties`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nameSimp",
+            "columnName": "name_simp",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nameTrad",
+            "columnName": "name_trad",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "primaryDynastyId",
+            "columnName": "primary_dynasty_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dynastySpan",
+            "columnName": "dynasty_span",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "wikiTitle",
+            "columnName": "wiki_title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "courtesyName",
+            "columnName": "courtesy_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "birthYear",
+            "columnName": "birth_year",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "deathYear",
+            "columnName": "death_year",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "localBio",
+            "columnName": "local_bio",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_authors_primary_dynasty_id",
+            "unique": false,
+            "columnNames": [
+              "primary_dynasty_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_authors_primary_dynasty_id` ON `${TABLE_NAME}` (`primary_dynasty_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "dynasties",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "primary_dynasty_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "cipai_info",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `canonical_name_simp` TEXT NOT NULL, `canonical_name_trad` TEXT NOT NULL, `origin` TEXT, `notes` TEXT, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "canonicalNameSimp",
+            "columnName": "canonical_name_simp",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "canonicalNameTrad",
+            "columnName": "canonical_name_trad",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "origin",
+            "columnName": "origin",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "collections",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name_simp` TEXT NOT NULL, `name_trad` TEXT NOT NULL, `description` TEXT, `dynasty_hint` TEXT, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nameSimp",
+            "columnName": "name_simp",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nameTrad",
+            "columnName": "name_trad",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "description",
+            "columnName": "description",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "dynastyHint",
+            "columnName": "dynasty_hint",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "poem_collections",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`poem_id` TEXT NOT NULL, `collection_id` TEXT NOT NULL, `note` TEXT, PRIMARY KEY(`poem_id`, `collection_id`), FOREIGN KEY(`poem_id`) REFERENCES `poems`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`collection_id`) REFERENCES `collections`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "poemId",
+            "columnName": "poem_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "collectionId",
+            "columnName": "collection_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "poem_id",
+            "collection_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_poem_collections_collection_id",
+            "unique": false,
+            "columnNames": [
+              "collection_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_poem_collections_collection_id` ON `${TABLE_NAME}` (`collection_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "poems",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "poem_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "collections",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "collection_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "poem_variants",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `poem_id` TEXT NOT NULL, `granularity` TEXT NOT NULL, `paragraph_index` INTEGER, `start_offset` INTEGER, `end_offset` INTEGER, `base_text` TEXT NOT NULL, `variant_text` TEXT NOT NULL, `source_note` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`poem_id`) REFERENCES `poems`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "poemId",
+            "columnName": "poem_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "granularity",
+            "columnName": "granularity",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "paragraphIndex",
+            "columnName": "paragraph_index",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "startOffset",
+            "columnName": "start_offset",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "endOffset",
+            "columnName": "end_offset",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "baseText",
+            "columnName": "base_text",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "variantText",
+            "columnName": "variant_text",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceNote",
+            "columnName": "source_note",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_poem_variants_poem_id",
+            "unique": false,
+            "columnNames": [
+              "poem_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_poem_variants_poem_id` ON `${TABLE_NAME}` (`poem_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "poems",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "poem_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "featured_lines",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `poem_id` TEXT NOT NULL, `text_simp` TEXT NOT NULL, `text_trad` TEXT NOT NULL, `author_name` TEXT NOT NULL, `title` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`poem_id`) REFERENCES `poems`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "poemId",
+            "columnName": "poem_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "textSimp",
+            "columnName": "text_simp",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "textTrad",
+            "columnName": "text_trad",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authorName",
+            "columnName": "author_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_featured_lines_poem_id",
+            "unique": false,
+            "columnNames": [
+              "poem_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_featured_lines_poem_id` ON `${TABLE_NAME}` (`poem_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "poems",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "poem_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "dynasties",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name_simp` TEXT NOT NULL, `name_trad` TEXT NOT NULL, `parent_id` TEXT, `sort_order` INTEGER NOT NULL, `start_year` INTEGER, `end_year` INTEGER, PRIMARY KEY(`id`), FOREIGN KEY(`parent_id`) REFERENCES `dynasties`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nameSimp",
+            "columnName": "name_simp",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nameTrad",
+            "columnName": "name_trad",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "parentId",
+            "columnName": "parent_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sort_order",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startYear",
+            "columnName": "start_year",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "endYear",
+            "columnName": "end_year",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_dynasties_parent_id",
+            "unique": false,
+            "columnNames": [
+              "parent_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_dynasties_parent_id` ON `${TABLE_NAME}` (`parent_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "dynasties",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "parent_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "author_aliases",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `author_id` TEXT NOT NULL, `alias_simp` TEXT NOT NULL, `alias_trad` TEXT NOT NULL, `alias_type` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`author_id`) REFERENCES `authors`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authorId",
+            "columnName": "author_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aliasSimp",
+            "columnName": "alias_simp",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aliasTrad",
+            "columnName": "alias_trad",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aliasType",
+            "columnName": "alias_type",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_author_aliases_author_id",
+            "unique": false,
+            "columnNames": [
+              "author_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_author_aliases_author_id` ON `${TABLE_NAME}` (`author_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "authors",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "author_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "cipai_aliases",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `cipai_id` TEXT NOT NULL, `alias_simp` TEXT NOT NULL, `alias_trad` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`cipai_id`) REFERENCES `cipai_info`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cipaiId",
+            "columnName": "cipai_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aliasSimp",
+            "columnName": "alias_simp",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aliasTrad",
+            "columnName": "alias_trad",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_cipai_aliases_cipai_id",
+            "unique": false,
+            "columnNames": [
+              "cipai_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_cipai_aliases_cipai_id` ON `${TABLE_NAME}` (`cipai_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "cipai_info",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "cipai_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "cipai_patterns",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `cipai_id` TEXT NOT NULL, `source` TEXT NOT NULL, `variant_name` TEXT NOT NULL, `char_count` INTEGER NOT NULL, `pattern_text` TEXT NOT NULL, `example_author` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`cipai_id`) REFERENCES `cipai_info`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cipaiId",
+            "columnName": "cipai_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "variantName",
+            "columnName": "variant_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "charCount",
+            "columnName": "char_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "patternText",
+            "columnName": "pattern_text",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "exampleAuthor",
+            "columnName": "example_author",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_cipai_patterns_cipai_id",
+            "unique": false,
+            "columnNames": [
+              "cipai_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_cipai_patterns_cipai_id` ON `${TABLE_NAME}` (`cipai_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "cipai_info",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "cipai_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "entity_redirects",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`old_id` TEXT NOT NULL, `new_id` TEXT NOT NULL, `entity_type` TEXT NOT NULL, PRIMARY KEY(`old_id`))",
+        "fields": [
+          {
+            "fieldPath": "oldId",
+            "columnName": "old_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "newId",
+            "columnName": "new_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entityType",
+            "columnName": "entity_type",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "old_id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2ff14d4cb4699a6d9e4b28207c8fd23d')"
+    ]
+  }
+}

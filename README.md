@@ -1,22 +1,22 @@
 # 拾叶 / Shiika
 
-当前进度为 [SPEC](docs/SPEC.md) 的 Phase 0。应用只有一个显示「拾叶」的 Compose 占位页。检索由数据层提供，格律模块保留为空的 Kotlin/JVM 工程。
+当前进度为 [SPEC v0.2](docs/SPEC.md) 的 Phase 0.5。正式包名为 `me.yuuhi39.shiika`，调试包名为 `me.yuuhi39.shiika.debug`。界面仅有 Compose 占位页。未启用 WebView、百科联网、下载或同步。
 
-## 构建与测试
+## 构建与验证
 
-使用 JDK 17 或 21、Android SDK 35 和仓库内的 Gradle Wrapper。通过 `ANDROID_HOME` 或本机 `local.properties` 的 `sdk.dir` 指定 SDK。项目已包含样本库，构建 APK 无需安装 Python。
+使用 JDK 17 或 21、Android SDK 35、仓库内的 Gradle Wrapper。最低 Android API 26。通过 `ANDROID_HOME` 或本机 `local.properties` 指定 SDK。构建 APK 可直接使用已提交的样本库。
 
 ```powershell
-.\gradlew.bat assembleDebug
-# 连接 API 26+ 的测试设备或模拟器后运行
+.\gradlew.bat clean assembleDebug
+# 使用全新安装的测试设备或模拟器
 .\gradlew.bat :app:connectedDebugAndroidTest
 ```
 
-APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。设备测试使用 APK 中的样本库，覆盖 Paging 检索、核心库拒写和用户库持久化。
+APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。设备测试用核心库副本模拟完整库，验证切换与只读限制，不会下载内容。请使用专门的测试设备或模拟器，避免影响现有安装。
 
-## 重建样本库
+## 离线数据管线
 
-在项目根目录用启用 SQLite FTS5 的 Python 3 执行以下命令。
+使用启用 FTS5 的 Python 3 环境，在根目录执行以下命令。
 
 ```powershell
 python -m venv .venv
@@ -25,14 +25,17 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -X utf8 tools/etl/verify_core_db.py
 ```
 
-- `--input` 接受单个 JSON 文件或递归读取目录，默认使用 [sample](tools/etl/sample/poems.json)。每份文件可为单条记录或数组。外部数据需先整理成示例格式，必填字段为 `dynasty`、`genre`、`title`、`author`、`paragraphs`。同作者同名作品需指定不同的稳定整数 `id`。
-- `dynasty_id` 按先秦、汉、唐、宋、元、近代依次为 1–6。已知 `year` 晚于 1949 年的作品跳过。近代作品必须提供作者 `death_year`，上限包含参数指定年份，默认 1975。作者卒于 1949 年之后时还须给出作品年份。年份筛选依赖输入元数据。
-- 异文支持紧跟原字词的等长写法「天阶（一作天街）」和显式写法「（天阶 一作：天街）」。段号从 0 开始，偏移基于清洗后的简体段落，使用 Kotlin 字符串的 UTF-16 单位和左闭右开区间。精选句按句末标点、分句数和长度筛选，使用连续整数主键。
-- `--output` 默认为 `app/src/main/assets/databases/poetry_core.db`。测试其他数据集时建议指定其他输出文件。校验脚本针对内置样本，可传入另一份相同样本库的路径。
-- 样本年代与篇目参照[新华网《水调歌头》](https://app.xinhuanet.com/news/article.html?articleId=ccfe333d-e3f7-4495-b77e-3124e434e899)、[中国古诗文精读《对酒》](https://www.classicalchineseliterature.org/article.php?article=%E5%B0%8D%E9%85%92%C2%A0&class=0&lang=cs&p=0)和[济南大学学报关于《自题小像》的考证](https://journal.ujn.edu.cn/zh/article/35972281/)。
+1. 输入为[样本](tools/etl/sample/poems.json)与[朝代、词牌目录](tools/etl/raw/catalog.json)。`--input` 可指定本地 JSON 文件或诗作目录。每份文件可为单个对象或数组。外部语料需整理成样本格式，提供稳定的 `source_id`、`dynasty`、`genre`、`author`、`title`、`paragraphs` 与 `source_script`。繁体底本保留原文并用 OpenCC 生成简体，简体底本用诗词词典优先匹配后再转繁。
+2. [overrides](tools/etl/overrides/) 只读。注册表按来源键固定诗作 ID，按朝代及姓名固定作者 ID，未知键使用确定性摘要。新增来源时追加注册项，合并时保留旧键并登记跳转。人工补丁以稳定 ID 为键。词典使用制表符分列，长词优先。
+3. 近代作者必须有逝年，截止年份包含在内。晚于 1949 年的作品跳过，卒于 1949 年之后的近代作者还须提供作品年份。元曲短括号按衬字处理，也支持显式标记「（衬字：时）」。异文须有「一作」「又作」「亦作」「本作」「或作」等触发词。无法识别的注释保留在 notes 并报告。段号从 0 开始，偏移为 UTF-16 左闭右开区间。小序单独存储，精选句仅取正文。
+4. 默认写入 `tools/etl/output/` 下的 `poetry_core.db` 和 `anomalies_report.csv`，成功后原子替换 APK 资产。测试外部数据时用 `--output 路径/测试.db`，只在指定目录生成数据库和报告。校验脚本面向内置样本，另用临时目录验证异常拦截、乱序重建和字节一致性。同一套 Python、SQLite、OpenCC 版本下复现二进制结果。
 
-## 数据层约定
+## 架构约定
 
-Room 的普通表、索引与身份哈希来自 `core/data/schemas`。修改核心实体后先运行 `.\gradlew.bat :core:data:kspDebugKotlin`，同步 ETL 使用的 schema 版本，再重建资产。ETL 用原生 SQL 单独创建 FTS5 虚表，以 `poem_fts.rowid = poems.id` 关联正文。
+- 业务层经 Hilt 注入 `PoetryRepository`、`UserLibraryRepository`、`EncyclopediaRepository` 和 `AuthProvider`。本地身份为 `local_guest`。百科只读取本地缓存。隐私闸门按进程默认关闭，当前 APK 无网络权限。
+- 仓库访问时，单例工厂优先选择 `filesDir/poetry_full.db`，缺失时使用内置 `assets/databases/poetry_core.db` 的私有副本。两个库都由随包 SQLite 以只读方式打开。全量包须在写完后原子发布到最终路径。切换时关闭旧库，调用方需要重新获取分页源。
+- 普通表、索引与身份哈希来自 [Room v2 schema](core/data/schemas/)。变更实体后先运行 `.\gradlew.bat :core:data:kspDebugKotlin`，同步 ETL 的版本并重建资产。新包使用独立沙箱，不迁移 Phase 0 旧应用的数据。
+- ETL 单独创建 FTS5 虚表，以 `poem_fts.poem_id = poems.id` 关联。两端共用 [OpenCC 单字映射](core/data/src/main/resources/shiika/TSCharacters.txt)。例如 `repository.search("天階", Scope.CONTENT_ONLY)` 返回 `PagingSource<Int, Poem>`。精选句主键为字符串，静态库内的连续 SQLite rowid 只用于随机抽样。
+- 用户库独立存放，四张业务表使用 UUIDv7、软删除和同步字段。用 `TextAnchor.from` 从 UTF-16 选区生成前后各最多 8 个 Unicode 码点的上下文。
 
-调用 `db.poems().search("天阶", Scope.CONTENT_ONLY)` 获取 `PagingSource<Int, Poem>`。索引按 Unicode 码点分隔，DAO 对输入做相同处理并绑定为字面短语。显示文本保留原有段落和标点。核心库首次使用时复制到应用私有目录，通过随包 SQLite 驱动以只读标志打开。用户数据单独写入 `user_data.db`，两库只通过稳定 ID 引用。
+语料核对来源、依赖与授权登记见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。

@@ -1,6 +1,6 @@
 [
   {
-    "id": 101, "dynasty": "先秦", "genre": "四言诗", "title": "桃夭", "author": "佚名",
+    "source_id": "sample:101", "source_script": "SIMP", "dynasty": "先秦", "genre": "四言诗", "title": "桃夭", "author": "佚名",
     "collections": [{"name": "诗经", "note": "国风·周南"}],
     "paragraphs": [
       "桃之夭夭，灼灼其华。之子于归，宜其室家。",
@@ -9,7 +9,7 @@
     ]
   },
   {
-    "id": 102, "dynasty": "先秦", "genre": "四言诗", "title": "子衿", "author": "佚名",
+    "source_id": "sample:102", "source_script": "SIMP", "dynasty": "先秦", "genre": "四言诗", "title": "子衿", "author": "佚名",
     "collections": [{"name": "诗经", "note": "国风·郑风"}],
     "paragraphs": [
       "青青子衿，悠悠我心。纵我不往，子宁不嗣音？",
@@ -18,12 +18,12 @@
     ]
   },
   {
-    "id": 201, "dynasty": "汉", "genre": "乐府", "title": "江南", "author": "佚名",
+    "source_id": "sample:201", "source_script": "SIMP", "dynasty": "汉", "genre": "乐府", "title": "江南", "author": "佚名",
     "collections": ["乐府诗集"],
     "paragraphs": ["江南可采莲，莲叶何田田。鱼戏莲叶间。", "鱼戏莲叶东，鱼戏莲叶西，鱼戏莲叶南，鱼戏莲叶北。"]
   },
   {
-    "id": 202, "dynasty": "汉", "genre": "乐府", "title": "长歌行", "author": "佚名",
+    "source_id": "sample:202", "source_script": "SIMP", "dynasty": "汉", "genre": "乐府", "title": "长歌行", "author": "佚名",
     "collections": ["乐府诗集"],
     "paragraphs": [
       "青青园中葵，朝露待日晞。", "阳春布德泽，万物生光辉。", "常恐秋节至，焜黄华叶衰。",
@@ -31,50 +31,56 @@
     ]
   },
   {
-    "id": 301, "dynasty": "唐", "genre": "七言绝句", "title": "秋夕", "author": "杜牧",
-    "collections": ["全唐诗"],
+    "source_id": "sample:301", "source_script": "SIMP", "dynasty": "唐", "genre": "七言绝句", "title": "秋夕", "author": "杜牧",
+    "collections": ["全唐诗", "唐诗三百首"],
     "paragraphs": [
       "银烛秋光冷画屏，轻罗小扇扑流萤。",
       "天阶（一作天街）夜色凉如水，卧（一作坐）看牵牛织女星。"
     ]
   },
   {
-    "id": 302, "dynasty": "唐", "genre": "五言绝句", "title": "登鹳雀楼", "author": "王之涣",
-    "collections": ["全唐诗"],
-    "paragraphs": ["白日依山尽，黄河入海流。", "欲穷千里目，更上一层楼。"]
+    "source_id": "sample:302", "source_script": "TRAD", "dynasty": "唐", "genre": "五言绝句", "title": "登鸛雀樓", "author": "王之渙",
+    "collections": ["全唐詩"],
+    "paragraphs": ["白日依山盡，黃河入海流。", "欲窮千里目，更上一層樓。"]
   },
   {
-    "id": 401, "dynasty": "宋", "genre": "词", "title": "水调歌头·明月几时有", "author": "苏轼",
+    "source_id": "sample:401", "source_script": "SIMP", "dynasty": "北宋", "genre": "词", "title": "水调歌头·明月几时有", "author": "苏轼",
     "year": 1076, "cipai": "水调歌头",
     "collections": [{"name": "东坡乐府", "note": "苏轼词集"}, {"name": "全宋词", "note": "苏轼卷"}],
-    "notes": "丙辰中秋，欢饮达旦，大醉，作此篇，兼怀子由。",
+    "preface": "丙辰中秋，欢饮达旦，大醉，作此篇，兼怀子由。",
     "paragraphs": [
       "明月几时有？把酒问青天。不知天上宫阙，今夕是何年。我欲乘风归去，又恐琼楼玉宇，高处不胜寒。起舞弄清影，何似在人间。",
       "转朱阁，低绮户，照无眠。不应有恨，何事长向别时圆？人有悲欢离合，月有阴晴圆缺，此事古难全。但愿人长久，千里共婵娟。"
     ]
   },
   {
-    "id": 402, "dynasty": "宋", "genre": "词", "title": "如梦令·昨夜雨疏风骤", "author": "李清照",
+    "source_id": "sample:402", "source_script": "SIMP", "dynasty": "北宋", "genre": "词", "title": "如梦令·昨夜雨疏风骤", "author": "李清照",
     "cipai": "如梦令", "collections": ["漱玉词", "全宋词"],
     "paragraphs": ["昨夜雨疏风骤，浓睡不消残酒。试问卷帘人，却道海棠依旧。知否？知否？应是绿肥红瘦。"]
   },
   {
-    "id": 501, "dynasty": "元", "genre": "曲", "title": "天净沙·秋思", "author": "马致远",
+    "source_id": "sample:501", "source_script": "SIMP", "dynasty": "元", "genre": "曲", "gongdiao": "越调", "qupai_name": "天净沙", "title": "天净沙·秋思", "author": "马致远",
     "collections": ["全元散曲"],
     "paragraphs": ["枯藤老树昏鸦，小桥流水人家，古道西风瘦马。", "夕阳西下，断肠人在天涯。"]
   },
   {
-    "id": 502, "dynasty": "元", "genre": "曲", "title": "天净沙·秋", "author": "白朴",
+    "source_id": "sample:502", "source_script": "SIMP", "dynasty": "元", "genre": "曲", "gongdiao": "越调", "qupai_name": "天净沙", "title": "天净沙·秋", "author": "白朴",
     "collections": ["全元散曲"],
     "paragraphs": ["孤村落日残霞，轻烟老树寒鸦，一点飞鸿影下。", "青山绿水，白草红叶黄花。"]
   },
   {
-    "id": 601, "dynasty": "近代", "genre": "七言绝句", "title": "对酒", "author": "秋瑾",
+    "source_id": "sample:503", "source_script": "SIMP", "dynasty": "元", "genre": "散曲小令",
+    "title": "四块玉·闲适（其一）", "author": "关汉卿", "gongdiao": "南吕", "qupai_name": "四块玉",
+    "collections": ["全元散曲"],
+    "paragraphs": ["适意行，安心坐，渴（时）饮饥（时）餐醉时歌，困来时就向莎茵卧。", "日月长，天地阔，闲快活！"]
+  },
+  {
+    "source_id": "sample:601", "source_script": "SIMP", "dynasty": "近代", "genre": "七言绝句", "title": "对酒", "author": "秋瑾",
     "death_year": 1907, "collections": ["秋瑾集"],
     "paragraphs": ["不惜千金买宝刀，貂裘换酒也堪豪。", "一腔热血勤珍重，洒去犹能化碧涛。"]
   },
   {
-    "id": 602, "dynasty": "近代", "genre": "七言绝句", "title": "自题小像", "author": "鲁迅",
+    "source_id": "sample:602", "source_script": "SIMP", "dynasty": "近代", "genre": "七言绝句", "title": "自题小像", "author": "鲁迅",
     "year": 1903, "death_year": 1936, "collections": ["集外集拾遗"],
     "paragraphs": ["灵台无计逃神矢，风雨如磐暗故园。", "寄意寒星荃不察，我以我血荐轩辕。"]
   }

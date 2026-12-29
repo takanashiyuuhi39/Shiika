@@ -1,0 +1,22 @@
+{
+  "authors": {
+    "author:song_north:su_shi": {
+      "wiki_title": "蘇軾", "courtesy_name": "子瞻",
+      "aliases": {"东坡": "号", "东坡居士": "号", "子瞻": "字"}
+    },
+    "author:song:li_qing_zhao": {
+      "primary_dynasty_id": "song_south", "dynasty_span": "北宋·南宋",
+      "wiki_title": "李清照", "aliases": {"易安居士": "号"}
+    },
+    "author:modern_pre_1949:lu_xun": {
+      "dynasty_span": "清末·民国", "wiki_title": "魯迅", "aliases": {"周树人": "本名"}
+    }
+  },
+  "poems": {
+    "poem:tang:du_mu:qiu_xi": {
+      "variants": [
+        {"base_text": "银", "variant_text": "红", "granularity": "NOTE_ONLY", "source_note": "维基文库《秋夕》校记"}
+      ]
+    }
+  }
+}
