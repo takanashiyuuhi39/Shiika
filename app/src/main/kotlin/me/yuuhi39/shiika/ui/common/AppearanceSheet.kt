@@ -20,6 +20,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -48,6 +49,8 @@ fun AppearanceSheet(
     onLetterSpacingChange: (Float) -> Unit,
     onPagePaddingChange: (Int) -> Unit,
     onResetOverrides: (() -> Unit)? = null,
+    onlineWikiConsent: Boolean = false,
+    onOnlineWikiConsentChange: ((Boolean) -> Unit)? = null,
 ) {
     val isTrad = effective.isTrad
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -55,6 +58,7 @@ fun AppearanceSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
@@ -211,6 +215,36 @@ fun AppearanceSheet(
                             "重置本篇为全局默认",
                             "重置本篇為全局默認",
                         ),
+                    )
+                }
+            }
+
+            if (!isPoemOverrideMode && onOnlineWikiConsentChange != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = bi(isTrad, "按需拉取维基百科简介", "按需拉取維基百科簡介"),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = bi(
+                                isTrad,
+                                "默认纯离线；开启后仅在无本地缓存时按需拉取，可随时关闭",
+                                "默認純離線；開啟後僅在無本地緩存時按需拉取，可隨時關閉",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = onlineWikiConsent,
+                        onCheckedChange = onOnlineWikiConsentChange,
                     )
                 }
             }

@@ -16,8 +16,19 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import me.yuuhi39.shiika.data.Bookmark
+import me.yuuhi39.shiika.data.BookmarkType
+import me.yuuhi39.shiika.data.DictionaryRepository
+import me.yuuhi39.shiika.data.Excerpt
+import me.yuuhi39.shiika.data.Folder
+import me.yuuhi39.shiika.data.FolderType
+import me.yuuhi39.shiika.data.FolderWithCount
+import me.yuuhi39.shiika.data.Note
+import me.yuuhi39.shiika.data.NoteType
 import me.yuuhi39.shiika.data.PoemDetail
 import me.yuuhi39.shiika.data.PoetryRepository
+import me.yuuhi39.shiika.data.TextAnchor
+import me.yuuhi39.shiika.data.UserLibraryRepository
 import me.yuuhi39.shiika.settings.GlobalAppearance
 import me.yuuhi39.shiika.settings.PoemAppearanceOverride
 import me.yuuhi39.shiika.settings.ReaderPreferencesRepository
@@ -36,6 +47,8 @@ data class PoemReaderUiState(
 class PoemReaderViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val poetryRepository: PoetryRepository,
+    private val libraryRepository: UserLibraryRepository,
+    private val dictionaryRepository: DictionaryRepository,
     private val prefsRepository: ReaderPreferencesRepository,
 ) : ViewModel() {
     val poemId: String = Uri.decode(checkNotNull(savedStateHandle.get<String>("poemId")))
@@ -43,14 +56,37 @@ class PoemReaderViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(PoemReaderUiState())
     val uiState: StateFlow<PoemReaderUiState> = _uiState.asStateFlow()
 
+    private val canonicalPoemIdFlow = _uiState
+        .map { it.detail?.poem?.id ?: poemId }
+        .distinctUntilChanged()
+
+    private val canonicalPoemId: String
+        get() = _uiState.value.detail?.poem?.id ?: poemId
+
     val globalAppearance: StateFlow<GlobalAppearance> = prefsRepository.globalAppearance
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GlobalAppearance())
 
-    val poemOverride: StateFlow<PoemAppearanceOverride> = _uiState
-        .map { it.detail?.poem?.id ?: poemId }
-        .distinctUntilChanged()
+    val poemOverride: StateFlow<PoemAppearanceOverride> = canonicalPoemIdFlow
         .flatMapLatest { prefsRepository.poemOverride(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PoemAppearanceOverride())
+
+    val folders: StateFlow<List<FolderWithCount>> = libraryRepository.observeFolders()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val poemBookmarks: StateFlow<List<Bookmark>> = canonicalPoemIdFlow
+        .flatMapLatest { libraryRepository.observeBookmarksForTarget(BookmarkType.POEM, it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val excerpts: StateFlow<List<Excerpt>> = canonicalPoemIdFlow
+        .flatMapLatest { libraryRepository.observeExcerptsForPoem(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val notes: StateFlow<List<Note>> = canonicalPoemIdFlow
+        .flatMapLatest { libraryRepository.observeNotesForPoem(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _dictionaryState = MutableStateFlow<DictionarySheetState?>(null)
+    val dictionaryState: StateFlow<DictionarySheetState?> = _dictionaryState.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -60,6 +96,106 @@ class PoemReaderViewModel @Inject constructor(
                 detail = detail,
                 notFound = detail == null,
             )
+        }
+    }
+
+    fun lookupDictionary(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        _dictionaryState.value = DictionarySheetState(query = trimmed, loading = true)
+        viewModelScope.launch {
+            val result = dictionaryRepository.lookup(trimmed)
+            if (_dictionaryState.value?.query == trimmed) {
+                _dictionaryState.value = DictionarySheetState(
+                    query = trimmed,
+                    loading = false,
+                    result = result,
+                )
+            }
+        }
+    }
+
+    fun dismissDictionary() {
+        _dictionaryState.value = null
+    }
+
+    fun addExcerpt(anchor: TextAnchor, isTrad: Boolean) {
+        viewModelScope.launch {
+            libraryRepository.add(
+                Excerpt(
+                    poemId = canonicalPoemId,
+                    anchor = anchor,
+                    isTrad = isTrad,
+                ),
+            )
+        }
+    }
+
+    fun deleteExcerpt(id: String) {
+        viewModelScope.launch {
+            libraryRepository.deleteExcerpt(id)
+        }
+    }
+
+    fun addAnnotation(anchor: TextAnchor, body: String) {
+        val trimmed = body.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            libraryRepository.add(
+                Note(
+                    poemId = canonicalPoemId,
+                    noteType = NoteType.ANNOTATION,
+                    anchor = anchor,
+                    body = trimmed,
+                ),
+            )
+        }
+    }
+
+    fun addWholeNote(body: String) {
+        val trimmed = body.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            libraryRepository.add(
+                Note(
+                    poemId = canonicalPoemId,
+                    noteType = NoteType.WHOLE,
+                    anchor = null,
+                    body = trimmed,
+                ),
+            )
+        }
+    }
+
+    fun updateNoteBody(id: String, body: String) {
+        val trimmed = body.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            libraryRepository.updateNoteBody(id, trimmed)
+        }
+    }
+
+    fun deleteNote(id: String) {
+        viewModelScope.launch {
+            libraryRepository.deleteNote(id)
+        }
+    }
+
+    fun toggleBookmark(folderId: String) {
+        viewModelScope.launch {
+            libraryRepository.toggleBookmark(folderId, BookmarkType.POEM, canonicalPoemId)
+        }
+    }
+
+    fun createFolder(name: String, targetType: FolderType) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            val folder = Folder(name = trimmed, targetType = targetType)
+            libraryRepository.add(folder)
+            if (targetType == FolderType.POEM || targetType == FolderType.MIXED) {
+                libraryRepository.toggleBookmark(folder.id, BookmarkType.POEM, canonicalPoemId)
+            }
         }
     }
 
@@ -79,8 +215,7 @@ class PoemReaderViewModel @Inject constructor(
 
     fun setWritingMode(mode: WritingMode) {
         viewModelScope.launch {
-            val targetPoemId = _uiState.value.detail?.poem?.id ?: poemId
-            prefsRepository.updatePoemOverride(targetPoemId) {
+            prefsRepository.updatePoemOverride(canonicalPoemId) {
                 it.copy(writingMode = mode)
             }
         }
@@ -88,8 +223,7 @@ class PoemReaderViewModel @Inject constructor(
 
     fun setScriptMode(mode: ScriptMode) {
         viewModelScope.launch {
-            val targetPoemId = _uiState.value.detail?.poem?.id ?: poemId
-            prefsRepository.updatePoemOverride(targetPoemId) {
+            prefsRepository.updatePoemOverride(canonicalPoemId) {
                 it.copy(scriptMode = mode)
             }
         }
@@ -97,8 +231,7 @@ class PoemReaderViewModel @Inject constructor(
 
     fun setReaderTheme(theme: ReaderTheme) {
         viewModelScope.launch {
-            val targetPoemId = _uiState.value.detail?.poem?.id ?: poemId
-            prefsRepository.updatePoemOverride(targetPoemId) {
+            prefsRepository.updatePoemOverride(canonicalPoemId) {
                 it.copy(readerTheme = theme)
             }
         }
@@ -106,8 +239,7 @@ class PoemReaderViewModel @Inject constructor(
 
     fun setFontSizeSp(size: Float) {
         viewModelScope.launch {
-            val targetPoemId = _uiState.value.detail?.poem?.id ?: poemId
-            prefsRepository.updatePoemOverride(targetPoemId) {
+            prefsRepository.updatePoemOverride(canonicalPoemId) {
                 it.copy(fontSizeSp = size)
             }
         }
@@ -115,8 +247,7 @@ class PoemReaderViewModel @Inject constructor(
 
     fun setLineHeightMultiplier(value: Float) {
         viewModelScope.launch {
-            val targetPoemId = _uiState.value.detail?.poem?.id ?: poemId
-            prefsRepository.updatePoemOverride(targetPoemId) {
+            prefsRepository.updatePoemOverride(canonicalPoemId) {
                 it.copy(lineHeightMultiplier = value)
             }
         }
@@ -124,8 +255,7 @@ class PoemReaderViewModel @Inject constructor(
 
     fun setLetterSpacingEm(value: Float) {
         viewModelScope.launch {
-            val targetPoemId = _uiState.value.detail?.poem?.id ?: poemId
-            prefsRepository.updatePoemOverride(targetPoemId) {
+            prefsRepository.updatePoemOverride(canonicalPoemId) {
                 it.copy(letterSpacingEm = value)
             }
         }
@@ -133,8 +263,7 @@ class PoemReaderViewModel @Inject constructor(
 
     fun setPagePaddingDp(value: Int) {
         viewModelScope.launch {
-            val targetPoemId = _uiState.value.detail?.poem?.id ?: poemId
-            prefsRepository.updatePoemOverride(targetPoemId) {
+            prefsRepository.updatePoemOverride(canonicalPoemId) {
                 it.copy(pagePaddingDp = value)
             }
         }
@@ -142,8 +271,7 @@ class PoemReaderViewModel @Inject constructor(
 
     fun resetPoemOverrides() {
         viewModelScope.launch {
-            val targetPoemId = _uiState.value.detail?.poem?.id ?: poemId
-            prefsRepository.resetPoemOverride(targetPoemId)
+            prefsRepository.resetPoemOverride(canonicalPoemId)
         }
     }
 }

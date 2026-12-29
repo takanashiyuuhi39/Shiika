@@ -3,6 +3,7 @@ package me.yuuhi39.shiika.settings
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -30,6 +31,7 @@ class ReaderPreferencesRepository @Inject constructor(
         val LINE_HEIGHT_MULTIPLIER = floatPreferencesKey("global_line_height_multiplier")
         val LETTER_SPACING_EM = floatPreferencesKey("global_letter_spacing_em")
         val PAGE_PADDING_DP = intPreferencesKey("global_page_padding_dp")
+        val ONLINE_WIKI_CONSENT = booleanPreferencesKey("privacy_online_wiki_consent")
 
         fun poemOverride(poemId: String) = stringPreferencesKey("poem_override_$poemId")
     }
@@ -51,6 +53,16 @@ class ReaderPreferencesRepository @Inject constructor(
             letterSpacingEm = prefs[Keys.LETTER_SPACING_EM] ?: defaults.letterSpacingEm,
             pagePaddingDp = prefs[Keys.PAGE_PADDING_DP] ?: defaults.pagePaddingDp,
         )
+    }
+
+    val onlineWikiConsent: Flow<Boolean> = context.readerPrefsDataStore.data.map { prefs ->
+        prefs[Keys.ONLINE_WIKI_CONSENT] ?: false
+    }
+
+    suspend fun setOnlineWikiConsent(allowed: Boolean) {
+        context.readerPrefsDataStore.edit { prefs ->
+            prefs[Keys.ONLINE_WIKI_CONSENT] = allowed
+        }
     }
 
     fun poemOverride(poemId: String): Flow<PoemAppearanceOverride> =

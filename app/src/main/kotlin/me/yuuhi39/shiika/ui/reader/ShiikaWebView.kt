@@ -19,7 +19,10 @@ import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 import java.io.ByteArrayInputStream
 import java.util.concurrent.CopyOnWriteArrayList
+import me.yuuhi39.shiika.data.Excerpt
 import me.yuuhi39.shiika.data.Granularity
+import me.yuuhi39.shiika.data.Note
+import me.yuuhi39.shiika.data.NoteType
 import me.yuuhi39.shiika.data.PoemDetail
 import me.yuuhi39.shiika.settings.EffectiveAppearance
 import org.json.JSONArray
@@ -284,7 +287,10 @@ class ShiikaWebView @JvmOverloads constructor(
 
     private var pendingPayloadJson: String? = null
     private var pendingStyleJson: String? = null
+    private var pendingHighlightsJson: String? = null
     private var lastRenderedKey: String? = null
+    private var lastStyleJson: String? = null
+    private var lastHighlightsJson: String? = null
     private var onReadyListeners = mutableListOf<() -> Unit>()
 
     val readerClient = ShiikaWebViewClient(assetLoader) {
@@ -297,6 +303,10 @@ class ShiikaWebView @JvmOverloads constructor(
         pendingStyleJson?.let { style ->
             pendingStyleJson = null
             evaluateJavascript("window.ShiikaReader.updateStyle($style);", null)
+        }
+        pendingHighlightsJson?.let { highlights ->
+            pendingHighlightsJson = null
+            evaluateJavascript("window.ShiikaReader.updateHighlights($highlights);", null)
         }
         val callbacks = onReadyListeners.toList()
         onReadyListeners.clear()
@@ -364,15 +374,22 @@ class ShiikaWebView @JvmOverloads constructor(
     fun renderPoem(detail: PoemDetail, appearance: EffectiveAppearance) {
         applyThemeBackground(appearance.cssTheme)
         val key = "${detail.poem.id}|${appearance.scriptMode.name}"
+        val styleJson = buildStyleJson(appearance)
         if (key == lastRenderedKey && isReaderReady) {
-            updateStyle(appearance)
+            if (styleJson != lastStyleJson) {
+                lastStyleJson = styleJson
+                evaluateJavascript("window.ShiikaReader.updateStyle($styleJson);", null)
+            }
             return
         }
         lastRenderedKey = key
+        lastStyleJson = styleJson
+        lastHighlightsJson = null
         renderPayloadJson(buildPoemPayloadJson(detail, appearance))
     }
 
     fun renderPayloadJson(payloadJson: String) {
+        lastHighlightsJson = null
         if (isReaderReady) {
             evaluateJavascript("window.ShiikaReader.render($payloadJson);", null)
         } else {
@@ -383,10 +400,27 @@ class ShiikaWebView @JvmOverloads constructor(
     fun updateStyle(appearance: EffectiveAppearance) {
         applyThemeBackground(appearance.cssTheme)
         val styleJson = buildStyleJson(appearance)
+        lastStyleJson = styleJson
         if (isReaderReady) {
             evaluateJavascript("window.ShiikaReader.updateStyle($styleJson);", null)
         } else {
             pendingStyleJson = styleJson
+        }
+    }
+
+    fun updateHighlights(excerpts: List<Excerpt>, notes: List<Note>, isTrad: Boolean) {
+        updateHighlightsJson(buildHighlightsJson(excerpts, notes, isTrad))
+    }
+
+    fun updateHighlightsJson(highlightsJson: String) {
+        if (highlightsJson == lastHighlightsJson && isReaderReady && pendingPayloadJson == null) {
+            return
+        }
+        lastHighlightsJson = highlightsJson
+        if (isReaderReady && pendingPayloadJson == null) {
+            evaluateJavascript("window.ShiikaReader.updateHighlights($highlightsJson);", null)
+        } else {
+            pendingHighlightsJson = highlightsJson
         }
     }
 
@@ -470,10 +504,53 @@ fun buildPoemPayloadJson(detail: PoemDetail, appearance: EffectiveAppearance): S
         if (!preface.isNullOrBlank()) {
             put("preface", preface)
         }
+        put("isTrad", isTrad)
         put("variantsHeading", if (isTrad) "校記" else "校记")
         put("paragraphs", paragraphsArr)
         put("chenziSpans", chenziArr)
         put("variants", variantsArr)
         put("style", JSONObject(buildStyleJson(appearance)))
+    }.toString()
+}
+
+fun buildHighlightsJson(
+    excerpts: List<Excerpt>,
+    notes: List<Note>,
+    isTrad: Boolean,
+): String {
+    val excerptsArr = JSONArray()
+    excerpts.forEach { ex ->
+        excerptsArr.put(
+            JSONObject().apply {
+                put("id", ex.id)
+                put("paragraphIndex", ex.anchor.paragraphIndex)
+                put("startOffset", ex.anchor.startOffset)
+                put("endOffset", ex.anchor.endOffset)
+                put("quotedText", ex.anchor.quotedText)
+                put("isTrad", ex.isTrad)
+            },
+        )
+    }
+
+    val annotationsArr = JSONArray()
+    notes.forEach { note ->
+        val anchor = note.anchor
+        if (note.noteType == NoteType.ANNOTATION && anchor != null) {
+            annotationsArr.put(
+                JSONObject().apply {
+                    put("id", note.id)
+                    put("paragraphIndex", anchor.paragraphIndex)
+                    put("startOffset", anchor.startOffset)
+                    put("endOffset", anchor.endOffset)
+                    put("quotedText", anchor.quotedText)
+                },
+            )
+        }
+    }
+
+    return JSONObject().apply {
+        put("isTrad", isTrad)
+        put("excerpts", excerptsArr)
+        put("annotations", annotationsArr)
     }.toString()
 }

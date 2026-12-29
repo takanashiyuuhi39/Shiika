@@ -4,6 +4,11 @@
   var viewport = document.getElementById("reader-viewport");
   var root = document.getElementById("reader-root");
   var currentWritingMode = "horizontal-tb";
+  var currentParagraphs = [];
+  var currentChenziByPara = {};
+  var currentVariantsByPara = {};
+  var currentIsTrad = false;
+  var currentHighlights = { excerpts: [], annotations: [] };
   var selectionTimer = null;
   var lastSelectionKey = "";
 
@@ -66,9 +71,45 @@
     }
   }
 
-  function buildParagraphContent(pEl, text, chenziSpans, inlineVariants) {
+  function filterHighlightsForParagraph(paraIndex, text) {
+    var excerpts = [];
+    var annotations = [];
+    var h = currentHighlights || {};
+    var i, item;
+
+    if (Array.isArray(h.excerpts)) {
+      for (i = 0; i < h.excerpts.length; i++) {
+        item = h.excerpts[i];
+        if (!item) continue;
+        if (item.paragraphIndex !== paraIndex) continue;
+        if (Boolean(item.isTrad) !== Boolean(currentIsTrad)) continue;
+        if (typeof item.startOffset !== "number" || typeof item.endOffset !== "number") continue;
+        if (item.startOffset < 0 || item.endOffset <= item.startOffset || item.endOffset > text.length) continue;
+        if (text.slice(item.startOffset, item.endOffset) !== item.quotedText) continue;
+        excerpts.push(item);
+      }
+    }
+
+    if (Array.isArray(h.annotations)) {
+      for (i = 0; i < h.annotations.length; i++) {
+        item = h.annotations[i];
+        if (!item) continue;
+        if (item.paragraphIndex !== paraIndex) continue;
+        if (typeof item.startOffset !== "number" || typeof item.endOffset !== "number") continue;
+        if (item.startOffset < 0 || item.endOffset <= item.startOffset || item.endOffset > text.length) continue;
+        if (text.slice(item.startOffset, item.endOffset) !== item.quotedText) continue;
+        annotations.push(item);
+      }
+    }
+
+    return { excerpts: excerpts, annotations: annotations };
+  }
+
+  function buildParagraphContent(pEl, text, chenziSpans, inlineVariants, paraExcerpts, paraAnnotations) {
     var len = text.length;
     var points = [0, len];
+    var excerpts = paraExcerpts || [];
+    var annotations = paraAnnotations || [];
     var i, s;
 
     for (i = 0; i < chenziSpans.length; i++) {
@@ -82,6 +123,18 @@
       var vs = Math.max(0, Math.min(len, s.startOffset));
       var ve = Math.max(vs, Math.min(len, s.endOffset));
       points.push(vs, ve);
+    }
+    for (i = 0; i < excerpts.length; i++) {
+      s = excerpts[i];
+      var es = Math.max(0, Math.min(len, s.startOffset));
+      var ee = Math.max(es, Math.min(len, s.endOffset));
+      points.push(es, ee);
+    }
+    for (i = 0; i < annotations.length; i++) {
+      s = annotations[i];
+      var as = Math.max(0, Math.min(len, s.startOffset));
+      var ae = Math.max(as, Math.min(len, s.endOffset));
+      points.push(as, ae);
     }
 
     points.sort(function (a, b) { return a - b; });
@@ -99,7 +152,9 @@
 
       var segmentText = text.slice(start, end);
       var isChenzi = false;
+      var isExcerpt = false;
       var matchedVariant = null;
+      var matchedAnnotation = null;
       var j;
 
       for (j = 0; j < chenziSpans.length; j++) {
@@ -114,30 +169,51 @@
           break;
         }
       }
+      for (j = 0; j < excerpts.length; j++) {
+        if (excerpts[j].startOffset <= start && excerpts[j].endOffset >= end) {
+          isExcerpt = true;
+          break;
+        }
+      }
+      for (j = 0; j < annotations.length; j++) {
+        if (annotations[j].startOffset <= start && annotations[j].endOffset >= end) {
+          matchedAnnotation = annotations[j];
+          break;
+        }
+      }
 
-      if (!isChenzi && !matchedVariant) {
+      if (!isChenzi && !matchedVariant && !isExcerpt && !matchedAnnotation) {
         pEl.appendChild(document.createTextNode(segmentText));
       } else {
         var span = document.createElement("span");
         var classes = [];
         if (isChenzi) classes.push("chenzi");
+        if (isExcerpt) classes.push("user-excerpt");
         if (matchedVariant) {
           classes.push("variant-inline");
           span.setAttribute("data-variant-id", matchedVariant.id);
-          span.addEventListener("click", (function (vid) {
+        }
+        if (matchedAnnotation) {
+          classes.push("user-annotation");
+          span.setAttribute("data-note-id", matchedAnnotation.id);
+        }
+        if (matchedAnnotation || matchedVariant) {
+          span.addEventListener("click", (function (noteId, vid) {
             return function (ev) {
               var sel = window.getSelection();
               if (sel && !sel.isCollapsed) return;
               ev.stopPropagation();
               var b = bridge();
-              if (b && b.onVariantClick) {
+              if (noteId && b && b.onAnnotationClick) {
+                b.onAnnotationClick(noteId);
+              } else if (vid && b && b.onVariantClick) {
                 b.onVariantClick(vid);
               }
             };
-          })(matchedVariant.id));
+          })(matchedAnnotation ? matchedAnnotation.id : null, matchedVariant ? matchedVariant.id : null));
         }
         span.className = classes.join(" ");
-        // Do NOT set data-non-content on chenzi or inline variant spans; their text is poem content.
+        // Do NOT set data-non-content on chenzi, inline variant, excerpt, or annotation spans; their text is poem content.
         span.appendChild(document.createTextNode(segmentText));
         pEl.appendChild(span);
       }
@@ -287,15 +363,24 @@
       }
     }
 
-    for (i = 0; i < paragraphs.length; i++) {
+    currentParagraphs = paragraphs.map(function (p) { return String(p || ""); });
+    currentChenziByPara = chenziByPara;
+    currentVariantsByPara = variantsByPara;
+    currentIsTrad = !!payload.isTrad;
+    currentHighlights = payload.highlights || { excerpts: [], annotations: [] };
+
+    for (i = 0; i < currentParagraphs.length; i++) {
       var pEl = document.createElement("p");
       pEl.className = "poem-paragraph";
       pEl.setAttribute("data-paragraph-index", String(i));
+      var filtered = filterHighlightsForParagraph(i, currentParagraphs[i]);
       buildParagraphContent(
         pEl,
-        String(paragraphs[i] || ""),
+        currentParagraphs[i],
         chenziByPara[i] || [],
-        variantsByPara[i] || []
+        variantsByPara[i] || [],
+        filtered.excerpts,
+        filtered.annotations
       );
       body.appendChild(pEl);
     }
@@ -591,9 +676,51 @@
     }
   }, { passive: true });
 
+  function updateHighlights(highlightsInput) {
+    var parsed = highlightsInput;
+    if (typeof highlightsInput === "string") {
+      try {
+        parsed = JSON.parse(highlightsInput);
+      } catch (_err) {
+        return;
+      }
+    }
+    if (!parsed || typeof parsed !== "object") return;
+    currentHighlights = {
+      excerpts: Array.isArray(parsed.excerpts) ? parsed.excerpts : [],
+      annotations: Array.isArray(parsed.annotations) ? parsed.annotations : []
+    };
+    if (typeof parsed.isTrad === "boolean") {
+      currentIsTrad = parsed.isTrad;
+    }
+
+    var savedLeft = viewport.scrollLeft;
+    var savedTop = viewport.scrollTop;
+    var nodes = root.querySelectorAll("[data-paragraph-index]");
+    for (var i = 0; i < nodes.length; i++) {
+      var pEl = nodes[i];
+      var pIdx = parseInt(pEl.getAttribute("data-paragraph-index"), 10);
+      if (isNaN(pIdx) || pIdx < 0 || pIdx >= currentParagraphs.length) continue;
+      clearNode(pEl);
+      var text = currentParagraphs[pIdx];
+      var filtered = filterHighlightsForParagraph(pIdx, text);
+      buildParagraphContent(
+        pEl,
+        text,
+        currentChenziByPara[pIdx] || [],
+        currentVariantsByPara[pIdx] || [],
+        filtered.excerpts,
+        filtered.annotations
+      );
+    }
+    viewport.scrollLeft = savedLeft;
+    viewport.scrollTop = savedTop;
+  }
+
   window.ShiikaReader = {
     render: render,
     updateStyle: applyStyle,
+    updateHighlights: updateHighlights,
     clearSelection: function () {
       clearSelectionInternal(true);
     },

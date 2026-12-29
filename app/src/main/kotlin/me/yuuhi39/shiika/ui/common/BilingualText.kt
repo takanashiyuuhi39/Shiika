@@ -1,5 +1,9 @@
 package me.yuuhi39.shiika.ui.common
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import me.yuuhi39.shiika.data.FolderType
 import me.yuuhi39.shiika.data.FormCategory
 import me.yuuhi39.shiika.data.PatternSource
 import me.yuuhi39.shiika.data.Scope
@@ -61,3 +65,16 @@ fun formatYearRange(birth: Int?, death: Int?): String? {
     val d = death?.toString() ?: "?"
     return "$b – $d"
 }
+
+fun folderTypeLabel(type: FolderType, isTrad: Boolean): String = when (type) {
+    FolderType.POEM -> bi(isTrad, "诗文", "詩文")
+    FolderType.AUTHOR -> bi(isTrad, "作者", "作者")
+    FolderType.MIXED -> bi(isTrad, "综合", "綜合")
+}
+
+private val DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
+
+fun formatDate(epochMs: Long): String = Instant.ofEpochMilli(epochMs)
+    .atZone(ZoneId.systemDefault())
+    .toLocalDate()
+    .format(DATE_FORMATTER)

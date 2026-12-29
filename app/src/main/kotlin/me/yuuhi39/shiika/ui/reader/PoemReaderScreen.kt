@@ -1,33 +1,43 @@
 package me.yuuhi39.shiika.ui.reader
 
+import android.content.Context
+import android.content.Intent
 import android.view.ViewGroup
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material.icons.filled.ViewStream
-import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,6 +46,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -44,16 +55,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,11 +78,18 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import me.yuuhi39.shiika.data.BookmarkType
+import me.yuuhi39.shiika.data.Excerpt
+import me.yuuhi39.shiika.data.Note
+import me.yuuhi39.shiika.data.NoteType
 import me.yuuhi39.shiika.data.PoemVariant
 import me.yuuhi39.shiika.data.TextAnchor
 import me.yuuhi39.shiika.settings.WritingMode
 import me.yuuhi39.shiika.ui.common.AppearanceSheet
+import me.yuuhi39.shiika.ui.common.BookmarkFolderSheet
+import me.yuuhi39.shiika.ui.common.NoteEditorDialog
 import me.yuuhi39.shiika.ui.common.bi
+import me.yuuhi39.shiika.ui.common.formatDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,9 +100,16 @@ fun PoemReaderScreen(
     onCollectionClick: (collectionId: String, collectionName: String) -> Unit,
     viewModel: PoemReaderViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val globalAppearance by viewModel.globalAppearance.collectAsState()
     val poemOverride by viewModel.poemOverride.collectAsState()
+    val folders by viewModel.folders.collectAsState()
+    val poemBookmarks by viewModel.poemBookmarks.collectAsState()
+    val excerpts by viewModel.excerpts.collectAsState()
+    val notes by viewModel.notes.collectAsState()
+    val dictionaryState by viewModel.dictionaryState.collectAsState()
+
     val isSystemDark = isSystemInDarkTheme()
     val effective = remember(globalAppearance, poemOverride, isSystemDark) {
         globalAppearance.resolve(poemOverride, isSystemDark)
@@ -88,16 +117,26 @@ fun PoemReaderScreen(
     val isTrad = effective.isTrad
 
     var showAppearanceSheet by remember { mutableStateOf(false) }
+    var showBookmarkSheet by remember { mutableStateOf(false) }
+    var showNotesExcerptsSheet by remember { mutableStateOf(false) }
     var activeVariant by remember { mutableStateOf<PoemVariant?>(null) }
+    var pendingAnnotationAnchor by remember { mutableStateOf<TextAnchor?>(null) }
+    var editingNote by remember { mutableStateOf<Note?>(null) }
+    var showWholeNoteEditor by remember { mutableStateOf(false) }
     var selectionEvent by remember { mutableStateOf<ReaderSelectionEvent?>(null) }
     var webViewRef by remember { mutableStateOf<ShiikaWebView?>(null) }
+
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     val detail = uiState.detail
+    val isBookmarked = poemBookmarks.isNotEmpty()
+    val bookmarkedFolderIds = remember(poemBookmarks) {
+        poemBookmarks.mapTo(HashSet()) { it.folderId }
+    }
 
-    // Keep listener bound to latest poem detail & callbacks.
-    DisposableEffect(webViewRef, detail, isTrad) {
+    // Keep listener bound to latest poem detail, notes, and callbacks.
+    DisposableEffect(webViewRef, detail, notes, isTrad) {
         val wv = webViewRef
         if (wv != null) {
             wv.jsBridge.listener = object : ReaderBridgeListener {
@@ -110,11 +149,7 @@ fun PoemReaderScreen(
                 }
 
                 override fun onAnnotationClick(noteId: String) {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            bi(isTrad, "批注 $noteId 将在 Phase 2 接通", "批註 $noteId 將在 Phase 2 接通"),
-                        )
-                    }
+                    editingNote = notes.firstOrNull { it.id == noteId }
                 }
 
                 override fun onEntityClick(type: String, id: String) {
@@ -187,6 +222,93 @@ fun PoemReaderScreen(
                 ),
             )
         },
+        bottomBar = {
+            if (detail != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column {
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable { showBookmarkSheet = true },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (isBookmarked) {
+                                        bi(isTrad, "已藏", "已藏")
+                                    } else {
+                                        bi(isTrad, "收藏", "收藏")
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (isBookmarked) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    fontWeight = if (isBookmarked) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable { showNotesExcerptsSheet = true },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val count = notes.size + excerpts.size
+                                Text(
+                                    text = if (count > 0) {
+                                        bi(isTrad, "笔记与摘抄（$count）", "筆記與摘抄（$count）")
+                                    } else {
+                                        bi(isTrad, "笔记与摘抄", "筆記與摘抄")
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable {
+                                        val title = if (isTrad) detail.poem.titleTrad else detail.poem.titleSimp
+                                        val dynasty = if (isTrad) detail.dynasty.nameTrad else detail.dynasty.nameSimp
+                                        val author = if (isTrad) detail.author.nameTrad else detail.author.nameSimp
+                                        val content = if (isTrad) detail.poem.contentTrad else detail.poem.contentSimp
+                                        sharePlainText(
+                                            context = context,
+                                            text = "$title\n$dynasty · $author\n\n$content",
+                                            chooserTitle = bi(isTrad, "分享诗词", "分享詩詞"),
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = bi(isTrad, "分享", "分享"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
     ) { padding ->
         Column(
             modifier = Modifier
@@ -254,6 +376,7 @@ fun PoemReaderScreen(
                             },
                             update = { wv ->
                                 wv.renderPoem(detail, effective)
+                                wv.updateHighlights(excerpts, notes, effective.isTrad)
                             },
                             onRelease = { wv ->
                                 if (webViewRef === wv) webViewRef = null
@@ -263,38 +386,34 @@ fun PoemReaderScreen(
 
                         val activeSel = selectionEvent
                         if (activeSel != null) {
-                            val verificationOk = remember(activeSel, paragraphs) {
+                            val computedAnchor = remember(activeSel, paragraphs) {
                                 if (!activeSel.isValidSingleParagraph) {
                                     null
                                 } else {
                                     val pText = paragraphs.getOrNull(activeSel.paragraphIdx)
                                     if (pText == null || activeSel.utf16End > pText.length) {
-                                        false
+                                        null
                                     } else {
                                         runCatching {
-                                            val anchor = TextAnchor.from(
+                                            TextAnchor.from(
                                                 pText,
                                                 activeSel.paragraphIdx,
                                                 activeSel.utf16Start,
                                                 activeSel.utf16End,
                                             )
-                                            anchor.paragraphIndex == activeSel.paragraphIdx &&
-                                                anchor.startOffset == activeSel.utf16Start &&
-                                                anchor.endOffset == activeSel.utf16End &&
-                                                anchor.quotedText == activeSel.quoted &&
-                                                anchor.prefixContext == activeSel.prefix &&
-                                                anchor.suffixContext == activeSel.suffix
-                                        }.getOrDefault(false)
+                                        }.getOrNull()
                                     }
                                 }
                             }
 
                             val marginPx = with(density) { 12.dp.roundToPx() }
-                            val estimatedBarWidthPx = with(density) { 300.dp.roundToPx() }
+                            val estimatedBarWidthPx = with(density) { 312.dp.roundToPx() }
                                 .coerceAtMost((containerW - marginPx * 2).coerceAtLeast(1))
-                            val estimatedBarHeightPx = with(density) { 86.dp.roundToPx() }
+                            val estimatedBarHeightPx = with(density) {
+                                (if (activeSel.isCrossParagraph) 78.dp else 56.dp).roundToPx()
+                            }
 
-                            val offset = remember(activeSel.rect, containerW, containerH) {
+                            val offset = remember(activeSel.rect, containerW, containerH, estimatedBarHeightPx) {
                                 val r = activeSel.rect
                                 val cssToPx = if (r.viewportWidth > 0f) {
                                     containerW.toFloat() / r.viewportWidth
@@ -304,34 +423,35 @@ fun PoemReaderScreen(
                                 val anchorFirst = if (r.rectCount > 1 && r.firstRect?.isValid == true) {
                                     r.firstRect
                                 } else null
-                                if (anchorFirst != null) {
-                                    val centerX = ((anchorFirst.left + anchorFirst.right) / 2f * cssToPx).roundToInt()
-                                    val topY = (anchorFirst.top * cssToPx).roundToInt()
-                                    val bottomY = (anchorFirst.bottom * cssToPx).roundToInt()
-
-                                    val x = (centerX - estimatedBarWidthPx / 2)
-                                        .coerceIn(marginPx, (containerW - estimatedBarWidthPx - marginPx).coerceAtLeast(marginPx))
+                                val targetBounds = when {
+                                    anchorFirst != null -> Triple(
+                                        (anchorFirst.left + anchorFirst.right) / 2f,
+                                        anchorFirst.top,
+                                        anchorFirst.bottom,
+                                    )
+                                    r.hasValidBounds -> Triple(
+                                        (r.left + r.right) / 2f,
+                                        r.top,
+                                        r.bottom,
+                                    )
+                                    else -> null
+                                }
+                                if (targetBounds != null) {
+                                    val centerX = (targetBounds.first * cssToPx).roundToInt()
+                                    val topY = (targetBounds.second * cssToPx).roundToInt()
+                                    val bottomY = (targetBounds.third * cssToPx).roundToInt()
+                                    val x = (centerX - estimatedBarWidthPx / 2).coerceIn(
+                                        marginPx,
+                                        (containerW - estimatedBarWidthPx - marginPx).coerceAtLeast(marginPx),
+                                    )
                                     val aboveY = topY - estimatedBarHeightPx - marginPx
                                     val y = if (aboveY >= marginPx) {
                                         aboveY
                                     } else {
-                                        (bottomY + marginPx)
-                                            .coerceIn(marginPx, (containerH - estimatedBarHeightPx - marginPx).coerceAtLeast(marginPx))
-                                    }
-                                    IntOffset(x, y)
-                                } else if (r.hasValidBounds) {
-                                    val centerX = ((r.left + r.right) / 2f * cssToPx).roundToInt()
-                                    val topY = (r.top * cssToPx).roundToInt()
-                                    val bottomY = (r.bottom * cssToPx).roundToInt()
-
-                                    val x = (centerX - estimatedBarWidthPx / 2)
-                                        .coerceIn(marginPx, (containerW - estimatedBarWidthPx - marginPx).coerceAtLeast(marginPx))
-                                    val aboveY = topY - estimatedBarHeightPx - marginPx
-                                    val y = if (aboveY >= marginPx) {
-                                        aboveY
-                                    } else {
-                                        (bottomY + marginPx)
-                                            .coerceIn(marginPx, (containerH - estimatedBarHeightPx - marginPx).coerceAtLeast(marginPx))
+                                        (bottomY + marginPx).coerceIn(
+                                            marginPx,
+                                            (containerH - estimatedBarHeightPx - marginPx).coerceAtLeast(marginPx),
+                                        )
                                     }
                                     IntOffset(x, y)
                                 } else {
@@ -339,23 +459,148 @@ fun PoemReaderScreen(
                                 }
                             }
 
-                            SelectionValidationBar(
+                            SelectionActionBar(
                                 event = activeSel,
-                                anchorVerified = verificationOk,
+                                canAnchor = computedAnchor != null && !activeSel.isCrossParagraph,
                                 isTrad = isTrad,
+                                onLookupDictionary = {
+                                    val query = activeSel.quoted
+                                    webViewRef?.clearReaderSelection()
+                                    selectionEvent = null
+                                    viewModel.lookupDictionary(query)
+                                },
+                                onExcerpt = {
+                                    val anchor = computedAnchor ?: return@SelectionActionBar
+                                    viewModel.addExcerpt(anchor, isTrad)
+                                    webViewRef?.clearReaderSelection()
+                                    selectionEvent = null
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            bi(isTrad, "已加入摘抄", "已加入摘抄"),
+                                        )
+                                    }
+                                },
+                                onAnnotate = {
+                                    val anchor = computedAnchor ?: return@SelectionActionBar
+                                    webViewRef?.clearReaderSelection()
+                                    selectionEvent = null
+                                    pendingAnnotationAnchor = anchor
+                                },
+                                onShare = {
+                                    val title = if (isTrad) detail.poem.titleTrad else detail.poem.titleSimp
+                                    val dynasty = if (isTrad) detail.dynasty.nameTrad else detail.dynasty.nameSimp
+                                    val author = if (isTrad) detail.author.nameTrad else detail.author.nameSimp
+                                    val shareBody = "「${activeSel.quoted}」\n—— ${dynasty}·${author}《${title}》"
+                                    webViewRef?.clearReaderSelection()
+                                    selectionEvent = null
+                                    sharePlainText(
+                                        context = context,
+                                        text = shareBody,
+                                        chooserTitle = bi(isTrad, "分享选段", "分享選段"),
+                                    )
+                                },
                                 onDismiss = {
                                     webViewRef?.clearReaderSelection()
                                     selectionEvent = null
                                 },
                                 modifier = Modifier
                                     .offset { offset }
-                                    .widthIn(max = 310.dp),
+                                    .widthIn(max = 320.dp),
                             )
                         }
                     }
                 }
             }
         }
+    }
+
+    dictionaryState?.let { dictState ->
+        DictionarySheet(
+            state = dictState,
+            isTrad = isTrad,
+            onDismiss = viewModel::dismissDictionary,
+        )
+    }
+
+    pendingAnnotationAnchor?.let { anchor ->
+        NoteEditorDialog(
+            isTrad = isTrad,
+            title = bi(isTrad, "添加段落批注", "添加段落批註"),
+            quotedText = anchor.quotedText,
+            initialBody = "",
+            showDelete = false,
+            onDismiss = { pendingAnnotationAnchor = null },
+            onSave = { body ->
+                viewModel.addAnnotation(anchor, body)
+                pendingAnnotationAnchor = null
+                scope.launch {
+                    snackbarHostState.showSnackbar(bi(isTrad, "已保存批注", "已保存批註"))
+                }
+            },
+        )
+    }
+
+    editingNote?.let { note ->
+        NoteEditorDialog(
+            isTrad = isTrad,
+            title = if (note.noteType == NoteType.ANNOTATION) {
+                bi(isTrad, "编辑段落批注", "編輯段落批註")
+            } else {
+                bi(isTrad, "编辑整首笔记", "編輯整首筆記")
+            },
+            quotedText = note.anchor?.quotedText,
+            initialBody = note.body,
+            showDelete = true,
+            onDismiss = { editingNote = null },
+            onSave = { body ->
+                viewModel.updateNoteBody(note.id, body)
+                editingNote = null
+            },
+            onDelete = {
+                viewModel.deleteNote(note.id)
+                editingNote = null
+            },
+        )
+    }
+
+    if (showWholeNoteEditor) {
+        NoteEditorDialog(
+            isTrad = isTrad,
+            title = bi(isTrad, "新建整首笔记", "新建整首筆記"),
+            quotedText = null,
+            initialBody = "",
+            showDelete = false,
+            onDismiss = { showWholeNoteEditor = false },
+            onSave = { body ->
+                viewModel.addWholeNote(body)
+                showWholeNoteEditor = false
+            },
+        )
+    }
+
+    if (showBookmarkSheet) {
+        BookmarkFolderSheet(
+            isTrad = isTrad,
+            targetType = BookmarkType.POEM,
+            folders = folders,
+            bookmarkedFolderIds = bookmarkedFolderIds,
+            onDismiss = { showBookmarkSheet = false },
+            onToggleFolder = viewModel::toggleBookmark,
+            onCreateFolder = viewModel::createFolder,
+        )
+    }
+
+    if (showNotesExcerptsSheet) {
+        PoemNotesExcerptsSheet(
+            isTrad = isTrad,
+            notes = notes,
+            excerpts = excerpts,
+            onDismiss = { showNotesExcerptsSheet = false },
+            onAddWholeNote = { showWholeNoteEditor = true },
+            onEditNote = { editingNote = it },
+            onDeleteNote = { viewModel.deleteNote(it.id) },
+            onDeleteExcerpt = { viewModel.deleteExcerpt(it.id) },
+        )
     }
 
     activeVariant?.let { v ->
@@ -407,85 +652,378 @@ fun PoemReaderScreen(
     }
 }
 
+private fun sharePlainText(context: Context, text: String, chooserTitle: String) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(Intent.createChooser(intent, chooserTitle))
+}
+
 @Composable
-private fun SelectionValidationBar(
+private fun SelectionActionBar(
     event: ReaderSelectionEvent,
-    anchorVerified: Boolean?,
+    canAnchor: Boolean,
     isTrad: Boolean,
+    onLookupDictionary: () -> Unit,
+    onExcerpt: () -> Unit,
+    onAnnotate: () -> Unit,
+    onShare: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        tonalElevation = 6.dp,
+        shape = RoundedCornerShape(10.dp),
         shadowElevation = 6.dp,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outline),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                if (event.isCrossParagraph) {
-                    Icon(
-                        imageVector = Icons.Filled.WarningAmber,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = bi(isTrad, "跨段选区已禁用单段锚点", "跨段選區已禁用單段錨點"),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    Icon(
-                        imageVector = if (anchorVerified == true) Icons.Filled.Verified else Icons.Filled.WarningAmber,
-                        contentDescription = null,
-                        tint = if (anchorVerified == true) {
-                            MaterialTheme.colorScheme.secondary
-                        } else {
-                            MaterialTheme.colorScheme.error
-                        },
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "「${event.quoted}」",
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                ActionBarButton(
+                    label = bi(isTrad, "查辞典", "查辭典"),
+                    enabled = !event.isCrossParagraph && event.quoted.isNotBlank(),
+                    onClick = onLookupDictionary,
+                )
+                ActionBarButton(
+                    label = bi(isTrad, "摘抄", "摘抄"),
+                    enabled = canAnchor,
+                    onClick = onExcerpt,
+                )
+                ActionBarButton(
+                    label = bi(isTrad, "批注", "批註"),
+                    enabled = canAnchor,
+                    onClick = onAnnotate,
+                )
+                ActionBarButton(
+                    label = bi(isTrad, "分享", "分享"),
+                    enabled = event.quoted.isNotBlank(),
+                    onClick = onShare,
+                )
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = bi(isTrad, "清除选区", "清除選區"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
                 }
             }
-            if (!event.isCrossParagraph) {
-                Spacer(Modifier.height(2.dp))
-                val verifyText = when (anchorVerified) {
-                    true -> bi(isTrad, "TextAnchor 一致", "TextAnchor 一致")
-                    false -> bi(isTrad, "锚点校验不一致", "錨點校驗不一致")
-                    null -> ""
-                }
+            if (event.isCrossParagraph) {
                 Text(
-                    text = "P${event.paragraphIdx} [${event.utf16Start}, ${event.utf16End}) · $verifyText",
+                    text = bi(
+                        isTrad,
+                        "跨段选区不支持摘抄与批注，仅支持分享",
+                        "跨段選區不支援摘抄與批註，僅支援分享",
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 4.dp),
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ActionBarButton(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = 44.dp)
+            .alpha(if (enabled) 1f else 0.38f)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PoemNotesExcerptsSheet(
+    isTrad: Boolean,
+    notes: List<Note>,
+    excerpts: List<Excerpt>,
+    onDismiss: () -> Unit,
+    onAddWholeNote: () -> Unit,
+    onEditNote: (Note) -> Unit,
+    onDeleteNote: (Note) -> Unit,
+    onDeleteExcerpt: (Excerpt) -> Unit,
+) {
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 240.dp, max = 520.dp)
+                .padding(bottom = 20.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    SheetUnderlineTab(
+                        label = bi(isTrad, "笔记与批注", "筆記與批註"),
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                    )
+                    SheetUnderlineTab(
+                        label = bi(isTrad, "摘抄", "摘抄"),
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                    )
+                }
+                if (selectedTab == 0) {
+                    TextButton(
+                        onClick = onAddWholeNote,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(bi(isTrad, "整首笔记", "整首筆記"))
+                    }
+                }
+            }
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
+            if (selectedTab == 0) {
+                if (notes.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = bi(isTrad, "暂无笔记或段落批注", "暫無筆記或段落批註"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(notes, key = { it.id }) { note ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            text = if (note.noteType == NoteType.WHOLE) {
+                                                bi(isTrad, "整首笔记", "整首筆記")
+                                            } else {
+                                                bi(isTrad, "段落批注", "段落批註")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            text = formatDate(note.sync.updatedAt),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    note.anchor?.quotedText?.let { quoted ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(IntrinsicSize.Min),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(1.5.dp)
+                                                    .fillMaxHeight()
+                                                    .background(MaterialTheme.colorScheme.outline),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                text = quoted,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = note.body,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                    ) {
+                                        IconButton(onClick = { onEditNote(note) }) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Edit,
+                                                contentDescription = bi(isTrad, "编辑", "編輯"),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                        IconButton(onClick = { onDeleteNote(note) }) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.DeleteOutline,
+                                                contentDescription = bi(isTrad, "删除", "刪除"),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                if (excerpts.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = bi(isTrad, "暂无摘抄，长按正文选词即可摘抄", "暫無摘抄，長按正文選詞即可摘抄"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        items(excerpts, key = { it.id }) { ex ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.5.dp)
+                                        .fillMaxHeight()
+                                        .background(MaterialTheme.colorScheme.outline),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = ex.anchor.quotedText,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = formatDate(ex.sync.createdAt),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(onClick = { onDeleteExcerpt(ex) }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = bi(isTrad, "删除摘抄", "刪除摘抄"),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetUnderlineTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .width(16.dp)
+                .height(1.5.dp)
+                .background(
+                    if (selected) MaterialTheme.colorScheme.primary
+                    else androidx.compose.ui.graphics.Color.Transparent,
+                ),
+        )
     }
 }

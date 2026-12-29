@@ -18,6 +18,9 @@ html[data-theme="xuan_paper"] {
   --selection-bg: rgba(158, 59, 51, 0.22);
   --variant-line: rgba(158, 59, 51, 0.72);
   --chenzi-color: #6B655B;
+  --excerpt-bg: rgba(212, 162, 76, 0.16);
+  --annotation-bg: rgba(61, 107, 118, 0.15);
+  --annotation-line: rgba(61, 107, 118, 0.65);
 }
 
 html[data-theme="eye_care"] {
@@ -32,6 +35,9 @@ html[data-theme="eye_care"] {
   --selection-bg: rgba(61, 107, 82, 0.24);
   --variant-line: rgba(61, 107, 82, 0.78);
   --chenzi-color: #56685B;
+  --excerpt-bg: rgba(196, 154, 68, 0.16);
+  --annotation-bg: rgba(45, 96, 108, 0.16);
+  --annotation-line: rgba(45, 96, 108, 0.65);
 }
 
 html[data-theme="dark"] {
@@ -46,6 +52,9 @@ html[data-theme="dark"] {
   --selection-bg: rgba(212, 121, 112, 0.30);
   --variant-line: rgba(212, 121, 112, 0.80);
   --chenzi-color: #9C9488;
+  --excerpt-bg: rgba(226, 178, 92, 0.17);
+  --annotation-bg: rgba(120, 176, 190, 0.17);
+  --annotation-line: rgba(120, 176, 190, 0.70);
 }
 
 * {
@@ -252,6 +261,36 @@ html, body {
 .writing-vertical .variant-inline {
   text-underline-position: left;
   text-underline-offset: 3px;
+}
+
+.user-excerpt {
+  background: var(--excerpt-bg);
+  border-radius: 2px;
+}
+
+.user-annotation {
+  background: var(--annotation-bg);
+  border-radius: 2px;
+  text-decoration: underline;
+  text-decoration-style: dashed;
+  text-decoration-color: var(--annotation-line);
+  text-decoration-thickness: 1.2px;
+  cursor: pointer;
+}
+
+.writing-horizontal .user-annotation {
+  text-underline-position: under;
+  text-underline-offset: 3px;
+}
+
+.writing-vertical .user-annotation {
+  text-underline-position: left;
+  text-underline-offset: 3px;
+}
+
+.user-excerpt.user-annotation {
+  background-image: linear-gradient(var(--annotation-bg), var(--annotation-bg));
+  background-color: var(--excerpt-bg);
 }
 
 .poem-divider {
