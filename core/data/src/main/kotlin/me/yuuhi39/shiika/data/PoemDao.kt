@@ -27,10 +27,12 @@ internal object Unigram {
         }
     }
 
+    private fun simplify(codePoint: Int) = simplified[codePoint] ?: String(Character.toChars(codePoint))
+
+    fun normalize(text: String) = text.codePoints().toArray().joinToString("", transform = ::simplify)
+
     fun phrase(text: String): String = text.codePoints().filter { Character.isLetterOrDigit(it) }
-        .toArray().joinToString(" ") {
-            simplified[it] ?: String(Character.toChars(it))
-        }
+        .toArray().joinToString(" ", transform = ::simplify)
 }
 
 // Keep both paging paths on the same projection; neither loads the entire body into Kotlin.
@@ -81,6 +83,16 @@ internal abstract class PoemDao {
 
     @Query("SELECT * FROM poems WHERE id = " + POEM_ID)
     abstract suspend fun find(id: String): Poem?
+
+    @Query(SUMMARY + " WHERE p.id IN (:ids)")
+    protected abstract suspend fun summaryBatch(ids: List<String>): List<PoemSummary>
+
+    suspend fun summariesByIds(ids: List<String>): List<PoemSummary> {
+        if (ids.isEmpty()) return emptyList()
+        if (ids.size <= 900) return summaryBatch(ids)
+        // Preserve IN's set semantics even when the same ID spans multiple batches.
+        return ids.distinct().chunked(900).flatMap { summaryBatch(it) }
+    }
 
     private fun searchQuery(select: String, keyword: String, scope: Scope): RoomRawQuery {
         val phrase = Unigram.phrase(keyword)

@@ -19,7 +19,7 @@ class DatabaseFactory(context: Context) : AutoCloseable {
 
     // Only publish completed full packages at the final path. Re-evaluate on repository access.
     @Synchronized
-    fun poetry(): PoetryCoreDatabase {
+    internal fun poetry(): PoetryCoreDatabase {
         val file = if (full.isFile) full else core
         active?.let { (previous, db) ->
             if (previous == file) return db
@@ -37,7 +37,7 @@ class DatabaseFactory(context: Context) : AutoCloseable {
     private val userDatabase = lazy {
         Room.databaseBuilder(app, UserDataDatabase::class.java, "user_data.db").build()
     }
-    val user by userDatabase
+    internal val user by userDatabase
 
     @Synchronized
     override fun close() {

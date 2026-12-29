@@ -2,62 +2,170 @@ package me.yuuhi39.shiika.data
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+private const val VISIBLE_BOOKMARKS = """
+    SELECT b.* FROM bookmarks b JOIN folders f ON f.id = b.folder_id
+    WHERE f.deleted_at IS NULL AND f.owner_user_id = :owner
+      AND b.deleted_at IS NULL AND b.owner_user_id = :owner
+"""
+
+private const val DELETE_BOOKMARKS = """
+    UPDATE bookmarks SET deleted_at = :now, updated_at = :now,
+    sync_status = CASE WHEN sync_status = 'SYNCED' THEN 'DIRTY' ELSE sync_status END
+    WHERE owner_user_id = :owner AND deleted_at IS NULL
+"""
 
 @Dao
-internal interface LibraryDao {
+internal abstract class LibraryDao {
     @Insert
-    suspend fun insert(item: Folder)
+    abstract suspend fun insert(item: Folder)
 
     @Query("SELECT * FROM folders WHERE id = :id AND owner_user_id = :owner AND deleted_at IS NULL")
-    suspend fun folder(id: String, owner: String): Folder?
+    abstract suspend fun folder(id: String, owner: String): Folder?
+
+    @Query("""
+        SELECT f.*, count(b.id) AS itemCount FROM folders f
+        LEFT JOIN bookmarks b ON b.folder_id = f.id AND b.owner_user_id = :owner AND b.deleted_at IS NULL
+        WHERE f.owner_user_id = :owner AND f.deleted_at IS NULL
+        GROUP BY f.id ORDER BY f.sort_order, f.created_at, f.id
+    """)
+    abstract fun observeFolders(owner: String): Flow<List<FolderWithCount>>
+
+    @Query("""
+        UPDATE folders SET name = :name, updated_at = :now,
+        sync_status = CASE WHEN sync_status = 'SYNCED' THEN 'DIRTY' ELSE sync_status END
+        WHERE id = :id AND owner_user_id = :owner AND deleted_at IS NULL
+    """)
+    abstract suspend fun renameFolder(id: String, name: String, owner: String, now: Long): Int
 
     @Query("""
         UPDATE folders SET deleted_at = :now, updated_at = :now,
         sync_status = CASE WHEN sync_status = 'SYNCED' THEN 'DIRTY' ELSE sync_status END
         WHERE id = :id AND owner_user_id = :owner AND deleted_at IS NULL
     """)
-    suspend fun deleteFolder(id: String, owner: String, now: Long): Int
+    protected abstract suspend fun markFolderDeleted(id: String, owner: String, now: Long): Int
+
+    @Query(DELETE_BOOKMARKS + " AND folder_id = :id")
+    protected abstract suspend fun deleteFolderBookmarks(id: String, owner: String, now: Long)
+
+    @Transaction
+    open suspend fun deleteFolder(id: String, owner: String, now: Long): Int {
+        val changed = markFolderDeleted(id, owner, now)
+        if (changed == 1) deleteFolderBookmarks(id, owner, now)
+        return changed
+    }
 
     @Insert
-    suspend fun insert(item: Bookmark)
+    protected abstract suspend fun insertBookmark(item: Bookmark)
 
-    @Query("SELECT * FROM bookmarks WHERE id = :id AND owner_user_id = :owner AND deleted_at IS NULL")
-    suspend fun bookmark(id: String, owner: String): Bookmark?
+    private suspend fun requireCompatibleFolder(folderId: String, type: BookmarkType, owner: String) {
+        val folder = requireNotNull(folder(folderId, owner)) { "Folder unavailable" }
+        require(when (folder.targetType) {
+            FolderType.MIXED -> true
+            FolderType.POEM -> type == BookmarkType.POEM
+            FolderType.AUTHOR -> type == BookmarkType.AUTHOR
+        }) { "Incompatible bookmark type" }
+    }
 
-    @Query("""
-        UPDATE bookmarks SET deleted_at = :now, updated_at = :now,
-        sync_status = CASE WHEN sync_status = 'SYNCED' THEN 'DIRTY' ELSE sync_status END
-        WHERE id = :id AND owner_user_id = :owner AND deleted_at IS NULL
+    @Transaction
+    open suspend fun insert(item: Bookmark) {
+        requireCompatibleFolder(item.folderId, item.targetType, item.sync.ownerUserId)
+        insertBookmark(item)
+    }
+
+    @Query(VISIBLE_BOOKMARKS + " AND b.id = :id")
+    abstract suspend fun bookmark(id: String, owner: String): Bookmark?
+
+    @Query(VISIBLE_BOOKMARKS + " AND b.folder_id = :folderId ORDER BY b.created_at DESC, b.id")
+    abstract fun observeBookmarksInFolder(folderId: String, owner: String): Flow<List<Bookmark>>
+
+    @Query(VISIBLE_BOOKMARKS + """
+        AND b.target_type = :targetType AND b.target_id = :targetId ORDER BY f.sort_order, f.created_at, b.id
     """)
-    suspend fun deleteBookmark(id: String, owner: String, now: Long): Int
+    abstract fun observeBookmarksForTarget(
+        targetType: BookmarkType, targetId: String, owner: String,
+    ): Flow<List<Bookmark>>
+
+    @Query(DELETE_BOOKMARKS + " AND id = :id")
+    abstract suspend fun deleteBookmark(id: String, owner: String, now: Long): Int
+
+    @Query(DELETE_BOOKMARKS + " AND folder_id = :folderId AND target_type = :targetType AND target_id = :targetId")
+    protected abstract suspend fun removeTarget(
+        folderId: String, targetType: BookmarkType, targetId: String, owner: String, now: Long,
+    ): Int
+
+    @Transaction
+    open suspend fun toggleBookmark(
+        folderId: String, targetType: BookmarkType, targetId: String, owner: String,
+    ): Boolean {
+        requireCompatibleFolder(folderId, targetType, owner)
+        // One update also clears any duplicates created by older clients.
+        if (removeTarget(folderId, targetType, targetId, owner, System.currentTimeMillis()) > 0) return false
+        insertBookmark(Bookmark(
+            folderId = folderId, targetType = targetType, targetId = targetId,
+            sync = SyncMetadata(ownerUserId = owner),
+        ))
+        return true
+    }
 
     @Insert
-    suspend fun insert(item: Excerpt)
+    abstract suspend fun insert(item: Excerpt)
 
     @Query("SELECT * FROM excerpts WHERE id = :id AND owner_user_id = :owner AND deleted_at IS NULL")
-    suspend fun excerpt(id: String, owner: String): Excerpt?
+    abstract suspend fun excerpt(id: String, owner: String): Excerpt?
+
+    @Query("""
+        SELECT * FROM excerpts WHERE poem_id = :poemId AND owner_user_id = :owner AND deleted_at IS NULL
+        ORDER BY paragraph_index, start_offset, created_at, id
+    """)
+    abstract fun observeExcerptsForPoem(poemId: String, owner: String): Flow<List<Excerpt>>
+
+    @Query("SELECT * FROM excerpts WHERE owner_user_id = :owner AND deleted_at IS NULL ORDER BY created_at DESC, id")
+    abstract fun observeAllExcerpts(owner: String): Flow<List<Excerpt>>
 
     @Query("""
         UPDATE excerpts SET deleted_at = :now, updated_at = :now,
         sync_status = CASE WHEN sync_status = 'SYNCED' THEN 'DIRTY' ELSE sync_status END
         WHERE id = :id AND owner_user_id = :owner AND deleted_at IS NULL
     """)
-    suspend fun deleteExcerpt(id: String, owner: String, now: Long): Int
+    abstract suspend fun deleteExcerpt(id: String, owner: String, now: Long): Int
 
     @Insert
-    suspend fun insert(item: Note)
+    abstract suspend fun insert(item: Note)
 
     @Query("SELECT * FROM notes WHERE id = :id AND owner_user_id = :owner AND deleted_at IS NULL")
-    suspend fun note(id: String, owner: String): Note?
+    abstract suspend fun note(id: String, owner: String): Note?
+
+    @Query("""
+        SELECT * FROM notes WHERE poem_id = :poemId AND owner_user_id = :owner AND deleted_at IS NULL
+        ORDER BY created_at DESC, id
+    """)
+    abstract fun observeNotesForPoem(poemId: String, owner: String): Flow<List<Note>>
+
+    @Query("SELECT * FROM notes WHERE owner_user_id = :owner AND deleted_at IS NULL ORDER BY created_at DESC, id")
+    abstract fun observeAllNotes(owner: String): Flow<List<Note>>
+
+    @Query("""
+        UPDATE notes SET body = :body, updated_at = :now,
+        sync_status = CASE WHEN sync_status = 'SYNCED' THEN 'DIRTY' ELSE sync_status END
+        WHERE id = :id AND owner_user_id = :owner AND deleted_at IS NULL
+    """)
+    abstract suspend fun updateNoteBody(id: String, body: String, owner: String, now: Long): Int
 
     @Query("""
         UPDATE notes SET deleted_at = :now, updated_at = :now,
         sync_status = CASE WHEN sync_status = 'SYNCED' THEN 'DIRTY' ELSE sync_status END
         WHERE id = :id AND owner_user_id = :owner AND deleted_at IS NULL
     """)
-    suspend fun deleteNote(id: String, owner: String, now: Long): Int
+    abstract suspend fun deleteNote(id: String, owner: String, now: Long): Int
 
     @Query("SELECT * FROM wiki_cache WHERE cache_key = :key")
-    suspend fun cached(key: String): WikiCache?
+    abstract suspend fun cached(key: String): WikiCache?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun upsertWikiCache(item: WikiCache)
 }
