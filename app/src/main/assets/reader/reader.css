@@ -1,0 +1,297 @@
+:root {
+  --font-size: 20px;
+  --line-height: 1.8;
+  --letter-spacing: 0.05em;
+  --page-padding: 20px;
+  --reader-font: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "Droid Serif", serif;
+}
+
+html[data-theme="xuan_paper"] {
+  --bg: #F8F5EE;
+  --surface: #F0EBE1;
+  --text: #1F1E1C;
+  --muted: #5D5952;
+  --subtle: #7C766C;
+  --accent: #9E3B33;
+  --secondary: #3D5A6C;
+  --divider: #DFD7C8;
+  --selection-bg: rgba(158, 59, 51, 0.22);
+  --variant-line: rgba(158, 59, 51, 0.72);
+  --chenzi-color: #6B655B;
+}
+
+html[data-theme="eye_care"] {
+  --bg: #E7EFE8;
+  --surface: #DAE5DC;
+  --text: #1E2922;
+  --muted: #4B5D51;
+  --subtle: #66786B;
+  --accent: #3D6B52;
+  --secondary: #3D5A6C;
+  --divider: #C6D4C9;
+  --selection-bg: rgba(61, 107, 82, 0.24);
+  --variant-line: rgba(61, 107, 82, 0.78);
+  --chenzi-color: #56685B;
+}
+
+html[data-theme="dark"] {
+  --bg: #171614;
+  --surface: #24211E;
+  --text: #EAE4D8;
+  --muted: #A9A195;
+  --subtle: #8C8478;
+  --accent: #D47970;
+  --secondary: #8AA8BA;
+  --divider: #38332E;
+  --selection-bg: rgba(212, 121, 112, 0.30);
+  --variant-line: rgba(212, 121, 112, 0.80);
+  --chenzi-color: #9C9488;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--reader-font);
+  overflow: hidden;
+  -webkit-text-size-adjust: none;
+}
+
+::selection {
+  background: var(--selection-bg);
+}
+
+#reader-viewport {
+  width: 100vw;
+  height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--font-size);
+  line-height: var(--line-height);
+  letter-spacing: var(--letter-spacing);
+  -webkit-overflow-scrolling: touch;
+}
+
+#reader-viewport.writing-horizontal {
+  writing-mode: horizontal-tb;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: calc(var(--page-padding) * 1.1) var(--page-padding) 120px;
+}
+
+#reader-viewport.writing-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-feature-settings: "vert" 1, "vrt2" 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: var(--page-padding) var(--page-padding) var(--page-padding) 96px;
+}
+
+#reader-root {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.writing-horizontal #reader-root {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.writing-vertical #reader-root {
+  height: 100%;
+  min-height: calc(100vh - var(--page-padding) * 2);
+}
+
+.poem-header {
+  margin-block-end: 1.1em;
+}
+
+.writing-vertical .poem-header {
+  margin-block-end: 0;
+  margin-inline-end: 1.4em;
+}
+
+.poem-title {
+  margin: 0;
+  font-size: 1.38em;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text);
+  letter-spacing: 0.06em;
+}
+
+.poem-meta {
+  margin-top: 0.45em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45em;
+  font-size: 0.78em;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.writing-vertical .poem-meta {
+  margin-top: 0;
+  margin-right: 0.55em;
+  display: block;
+}
+
+.meta-sep {
+  color: var(--subtle);
+  user-select: none;
+  margin-inline: 0.15em;
+}
+
+.entity-link {
+  color: var(--secondary);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  cursor: pointer;
+}
+
+.entity-link:active {
+  opacity: 0.72;
+}
+
+.writing-horizontal .entity-link {
+  border-bottom-color: currentColor;
+  padding-bottom: 1px;
+}
+
+.writing-vertical .entity-link {
+  border-bottom: none;
+  border-left: 1px solid currentColor;
+  padding-left: 2px;
+}
+
+.poem-attribution {
+  margin-top: 0.3em;
+  font-size: 0.72em;
+  color: var(--subtle);
+  font-style: italic;
+}
+
+.writing-vertical .poem-attribution {
+  margin-top: 0;
+  margin-right: 0.35em;
+  font-style: normal;
+}
+
+.poem-preface {
+  margin: 0 0 1.2em 0;
+  padding: 0.65em 0.9em;
+  background: var(--surface);
+  border-radius: 6px;
+  font-size: 0.80em;
+  line-height: 1.75;
+  color: var(--muted);
+}
+
+.writing-horizontal .poem-preface {
+  border-left: 3px solid var(--accent);
+}
+
+.writing-vertical .poem-preface {
+  margin: 0 0 0 1.2em;
+  padding: 0.9em 0.65em;
+  border-top: 3px solid var(--accent);
+}
+
+.poem-body {
+  display: block;
+}
+
+.poem-paragraph {
+  margin: 0;
+  padding: 0;
+  color: var(--text);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.writing-horizontal .poem-paragraph {
+  margin-bottom: 0.95em;
+}
+
+.writing-vertical .poem-paragraph {
+  margin-left: 1.15em;
+  hanging-punctuation: allow-end;
+}
+
+.chenzi {
+  font-size: 0.74em;
+  color: var(--chenzi-color);
+  vertical-align: baseline;
+}
+
+.variant-inline {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--variant-line);
+  text-decoration-thickness: 1.5px;
+  cursor: pointer;
+}
+
+.writing-horizontal .variant-inline {
+  text-underline-position: under;
+  text-underline-offset: 3px;
+}
+
+.writing-vertical .variant-inline {
+  text-underline-position: left;
+  text-underline-offset: 3px;
+}
+
+.poem-divider {
+  border: 0;
+  background: var(--divider);
+}
+
+.writing-horizontal .poem-divider {
+  height: 1px;
+  margin: 1.5em 0 1em;
+}
+
+.writing-vertical .poem-divider {
+  width: 1px;
+  height: 75%;
+  margin: auto 1.3em;
+}
+
+.poem-variants-footer {
+  font-size: 0.74em;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.variants-heading {
+  font-weight: 600;
+  color: var(--accent);
+  margin-bottom: 0.35em;
+}
+
+.writing-vertical .variants-heading {
+  margin-bottom: 0;
+  margin-left: 0.35em;
+}
+
+.variant-note-item {
+  margin-bottom: 0.3em;
+}
+
+.writing-vertical .variant-note-item {
+  margin-bottom: 0;
+  margin-left: 0.35em;
+}

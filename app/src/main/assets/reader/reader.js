@@ -1,0 +1,605 @@
+(function () {
+  "use strict";
+
+  var viewport = document.getElementById("reader-viewport");
+  var root = document.getElementById("reader-root");
+  var currentWritingMode = "horizontal-tb";
+  var selectionTimer = null;
+  var lastSelectionKey = "";
+
+  function bridge() {
+    return window.ShiikaBridge || null;
+  }
+
+  function clearNode(node) {
+    while (node.firstChild) {
+      node.removeChild(node.firstChild);
+    }
+  }
+
+  function markNonContent(el) {
+    el.setAttribute("data-non-content", "true");
+    return el;
+  }
+
+  function applyStyle(style) {
+    if (!style) return;
+    var html = document.documentElement;
+    if (style.theme) {
+      html.setAttribute("data-theme", style.theme);
+    }
+    var prevMode = currentWritingMode;
+    if (style.writingMode) {
+      currentWritingMode = style.writingMode === "vertical-rl" ? "vertical-rl" : "horizontal-tb";
+      html.setAttribute("data-writing-mode", currentWritingMode);
+      viewport.classList.toggle("writing-vertical", currentWritingMode === "vertical-rl");
+      viewport.classList.toggle("writing-horizontal", currentWritingMode !== "vertical-rl");
+    }
+    if (typeof style.fontSizeSp === "number") {
+      html.style.setProperty("--font-size", style.fontSizeSp + "px");
+    }
+    if (typeof style.lineHeightMultiplier === "number") {
+      html.style.setProperty("--line-height", String(style.lineHeightMultiplier));
+    }
+    if (typeof style.letterSpacingEm === "number") {
+      html.style.setProperty("--letter-spacing", style.letterSpacingEm + "em");
+    }
+    if (typeof style.pagePaddingDp === "number") {
+      html.style.setProperty("--page-padding", style.pagePaddingDp + "px");
+    }
+    if (prevMode !== currentWritingMode) {
+      clearSelectionInternal(true);
+      resetScrollOrigin();
+    } else if (hasActiveSelection()) {
+      scheduleSelectionReport(0);
+    }
+  }
+
+  function resetScrollOrigin() {
+    if (currentWritingMode === "vertical-rl") {
+      // Chromium vertical-rl starts at the right edge with scrollLeft = 0; scrolling left goes negative.
+      viewport.scrollLeft = 0;
+      viewport.scrollTop = 0;
+    } else {
+      viewport.scrollTop = 0;
+      viewport.scrollLeft = 0;
+    }
+  }
+
+  function buildParagraphContent(pEl, text, chenziSpans, inlineVariants) {
+    var len = text.length;
+    var points = [0, len];
+    var i, s;
+
+    for (i = 0; i < chenziSpans.length; i++) {
+      s = chenziSpans[i];
+      var cs = Math.max(0, Math.min(len, s.startOffset));
+      var ce = Math.max(cs, Math.min(len, s.endOffset));
+      points.push(cs, ce);
+    }
+    for (i = 0; i < inlineVariants.length; i++) {
+      s = inlineVariants[i];
+      var vs = Math.max(0, Math.min(len, s.startOffset));
+      var ve = Math.max(vs, Math.min(len, s.endOffset));
+      points.push(vs, ve);
+    }
+
+    points.sort(function (a, b) { return a - b; });
+    var uniquePoints = [];
+    for (i = 0; i < points.length; i++) {
+      if (i === 0 || points[i] !== points[i - 1]) {
+        uniquePoints.push(points[i]);
+      }
+    }
+
+    for (i = 0; i < uniquePoints.length - 1; i++) {
+      var start = uniquePoints[i];
+      var end = uniquePoints[i + 1];
+      if (end <= start) continue;
+
+      var segmentText = text.slice(start, end);
+      var isChenzi = false;
+      var matchedVariant = null;
+      var j;
+
+      for (j = 0; j < chenziSpans.length; j++) {
+        if (chenziSpans[j].startOffset <= start && chenziSpans[j].endOffset >= end) {
+          isChenzi = true;
+          break;
+        }
+      }
+      for (j = 0; j < inlineVariants.length; j++) {
+        if (inlineVariants[j].startOffset <= start && inlineVariants[j].endOffset >= end) {
+          matchedVariant = inlineVariants[j];
+          break;
+        }
+      }
+
+      if (!isChenzi && !matchedVariant) {
+        pEl.appendChild(document.createTextNode(segmentText));
+      } else {
+        var span = document.createElement("span");
+        var classes = [];
+        if (isChenzi) classes.push("chenzi");
+        if (matchedVariant) {
+          classes.push("variant-inline");
+          span.setAttribute("data-variant-id", matchedVariant.id);
+          span.addEventListener("click", (function (vid) {
+            return function (ev) {
+              var sel = window.getSelection();
+              if (sel && !sel.isCollapsed) return;
+              ev.stopPropagation();
+              var b = bridge();
+              if (b && b.onVariantClick) {
+                b.onVariantClick(vid);
+              }
+            };
+          })(matchedVariant.id));
+        }
+        span.className = classes.join(" ");
+        // Do NOT set data-non-content on chenzi or inline variant spans; their text is poem content.
+        span.appendChild(document.createTextNode(segmentText));
+        pEl.appendChild(span);
+      }
+    }
+  }
+
+  function appendMetaSep(parent, sepText) {
+    var sep = markNonContent(document.createElement("span"));
+    sep.className = "meta-sep";
+    sep.appendChild(document.createTextNode(sepText || " · "));
+    parent.appendChild(sep);
+  }
+
+  function render(payload) {
+    if (!payload) return;
+    clearSelectionInternal(true);
+    if (payload.style) {
+      applyStyle(payload.style);
+    }
+
+    clearNode(root);
+
+    var header = markNonContent(document.createElement("header"));
+    header.className = "poem-header";
+
+    var h1 = markNonContent(document.createElement("h1"));
+    h1.className = "poem-title";
+    h1.appendChild(document.createTextNode(payload.title || ""));
+    header.appendChild(h1);
+
+    var meta = markNonContent(document.createElement("div"));
+    meta.className = "poem-meta";
+    var hasMeta = false;
+
+    if (payload.dynastyName) {
+      var dynSpan = markNonContent(document.createElement("span"));
+      dynSpan.appendChild(document.createTextNode(payload.dynastyName));
+      meta.appendChild(dynSpan);
+      hasMeta = true;
+    }
+
+    if (payload.authorName) {
+      if (hasMeta) appendMetaSep(meta, " · ");
+      var authorLink = markNonContent(document.createElement("span"));
+      authorLink.className = "entity-link";
+      authorLink.setAttribute("role", "button");
+      authorLink.setAttribute("data-entity-type", "author");
+      authorLink.setAttribute("data-entity-id", payload.authorId || "");
+      authorLink.appendChild(document.createTextNode(payload.authorName));
+      if (payload.authorId) {
+        authorLink.addEventListener("click", (function (id) {
+          return function (ev) {
+            ev.stopPropagation();
+            var b = bridge();
+            if (b && b.onEntityClick) b.onEntityClick("author", id);
+          };
+        })(payload.authorId));
+      }
+      meta.appendChild(authorLink);
+      hasMeta = true;
+    }
+
+    if (payload.cipaiName) {
+      if (hasMeta) appendMetaSep(meta, " · ");
+      var cipaiLink = markNonContent(document.createElement("span"));
+      cipaiLink.className = "entity-link";
+      cipaiLink.setAttribute("role", "button");
+      cipaiLink.setAttribute("data-entity-type", "cipai");
+      cipaiLink.setAttribute("data-entity-id", payload.cipaiId || "");
+      cipaiLink.appendChild(document.createTextNode(payload.cipaiName));
+      if (payload.cipaiId) {
+        cipaiLink.addEventListener("click", (function (id) {
+          return function (ev) {
+            ev.stopPropagation();
+            var b = bridge();
+            if (b && b.onEntityClick) b.onEntityClick("cipai", id);
+          };
+        })(payload.cipaiId));
+      }
+      meta.appendChild(cipaiLink);
+      hasMeta = true;
+    }
+
+    if (payload.gongdiao || payload.qupaiName) {
+      if (hasMeta) appendMetaSep(meta, " · ");
+      var quSpan = markNonContent(document.createElement("span"));
+      var quLabel = [payload.gongdiao, payload.qupaiName].filter(Boolean).join(" ");
+      quSpan.appendChild(document.createTextNode(quLabel));
+      meta.appendChild(quSpan);
+      hasMeta = true;
+    }
+
+    if (payload.yearHint) {
+      if (hasMeta) appendMetaSep(meta, " · ");
+      var yearSpan = markNonContent(document.createElement("span"));
+      yearSpan.appendChild(document.createTextNode(payload.yearHint));
+      meta.appendChild(yearSpan);
+    }
+
+    header.appendChild(meta);
+
+    if (payload.attributionNote) {
+      var attr = markNonContent(document.createElement("div"));
+      attr.className = "poem-attribution";
+      attr.appendChild(document.createTextNode(payload.attributionNote));
+      header.appendChild(attr);
+    }
+
+    root.appendChild(header);
+
+    if (payload.preface) {
+      var pref = markNonContent(document.createElement("aside"));
+      pref.className = "poem-preface";
+      pref.appendChild(document.createTextNode(payload.preface));
+      root.appendChild(pref);
+    }
+
+    var body = document.createElement("section");
+    body.className = "poem-body";
+
+    var paragraphs = Array.isArray(payload.paragraphs) ? payload.paragraphs : [];
+    var chenziByPara = {};
+    var variantsByPara = {};
+    var noteVariants = [];
+    var i, item, pIdx;
+
+    if (Array.isArray(payload.chenziSpans)) {
+      for (i = 0; i < payload.chenziSpans.length; i++) {
+        item = payload.chenziSpans[i];
+        pIdx = item.paragraphIndex;
+        if (!chenziByPara[pIdx]) chenziByPara[pIdx] = [];
+        chenziByPara[pIdx].push(item);
+      }
+    }
+
+    if (Array.isArray(payload.variants)) {
+      for (i = 0; i < payload.variants.length; i++) {
+        item = payload.variants[i];
+        if (item.granularity === "INLINE" && typeof item.paragraphIndex === "number" &&
+            typeof item.startOffset === "number" && typeof item.endOffset === "number") {
+          pIdx = item.paragraphIndex;
+          if (!variantsByPara[pIdx]) variantsByPara[pIdx] = [];
+          variantsByPara[pIdx].push(item);
+        } else {
+          noteVariants.push(item);
+        }
+      }
+    }
+
+    for (i = 0; i < paragraphs.length; i++) {
+      var pEl = document.createElement("p");
+      pEl.className = "poem-paragraph";
+      pEl.setAttribute("data-paragraph-index", String(i));
+      buildParagraphContent(
+        pEl,
+        String(paragraphs[i] || ""),
+        chenziByPara[i] || [],
+        variantsByPara[i] || []
+      );
+      body.appendChild(pEl);
+    }
+
+    root.appendChild(body);
+
+    if (noteVariants.length > 0) {
+      var divider = markNonContent(document.createElement("hr"));
+      divider.className = "poem-divider";
+      root.appendChild(divider);
+
+      var footer = markNonContent(document.createElement("footer"));
+      footer.className = "poem-variants-footer";
+
+      var heading = markNonContent(document.createElement("div"));
+      heading.className = "variants-heading";
+      heading.appendChild(document.createTextNode(payload.variantsHeading || "校记"));
+      footer.appendChild(heading);
+
+      for (i = 0; i < noteVariants.length; i++) {
+        var v = noteVariants[i];
+        var vRow = markNonContent(document.createElement("div"));
+        vRow.className = "variant-note-item";
+        var line = v.baseText + " → " + v.variantText;
+        if (v.sourceNote) line += "（" + v.sourceNote + "）";
+        vRow.appendChild(document.createTextNode(line));
+        vRow.addEventListener("click", (function (vid) {
+          return function (ev) {
+            ev.stopPropagation();
+            var b = bridge();
+            if (b && b.onVariantClick) b.onVariantClick(vid);
+          };
+        })(v.id));
+        footer.appendChild(vRow);
+      }
+
+      root.appendChild(footer);
+    }
+
+    resetScrollOrigin();
+  }
+
+  function hasNonContentAncestor(node, stopAt) {
+    var cur = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+    while (cur && cur !== stopAt) {
+      if (cur.getAttribute && cur.getAttribute("data-non-content") === "true") {
+        return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function makePointRange(container, offset) {
+    var r = document.createRange();
+    r.setStart(container, offset);
+    r.collapse(true);
+    return r;
+  }
+
+  function getIntersectingParagraphs(range) {
+    var paragraphs = root.querySelectorAll("[data-paragraph-index]");
+    var startPt = makePointRange(range.startContainer, range.startOffset);
+    var endPt = makePointRange(range.endContainer, range.endOffset);
+    var hit = [];
+
+    for (var i = 0; i < paragraphs.length; i++) {
+      var p = paragraphs[i];
+      var endsAfterStart = startPt.comparePoint(p, p.childNodes.length) > 0;
+      var startsBeforeEnd = endPt.comparePoint(p, 0) < 0;
+      if (endsAfterStart && startsBeforeEnd) {
+        hit.push(p);
+      }
+    }
+    return hit;
+  }
+
+  function collectClientRectsPayload(range, extra) {
+    var rectList = range.getClientRects();
+    var rects = [];
+    var minL = Infinity, minT = Infinity, maxR = -Infinity, maxB = -Infinity;
+
+    for (var i = 0; i < rectList.length; i++) {
+      var r = rectList[i];
+      if (!isFinite(r.left) || !isFinite(r.top) || !isFinite(r.right) || !isFinite(r.bottom)) {
+        continue;
+      }
+      if (r.width <= 0 && r.height <= 0) continue;
+      rects.push({
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+        width: r.width,
+        height: r.height
+      });
+      if (r.left < minL) minL = r.left;
+      if (r.top < minT) minT = r.top;
+      if (r.right > maxR) maxR = r.right;
+      if (r.bottom > maxB) maxB = r.bottom;
+    }
+
+    var hasRect = rects.length > 0 && isFinite(minL) && isFinite(minT) && isFinite(maxR) && isFinite(maxB);
+    var payload = {
+      left: hasRect ? minL : 0,
+      top: hasRect ? minT : 0,
+      right: hasRect ? maxR : 0,
+      bottom: hasRect ? maxB : 0,
+      width: hasRect ? (maxR - minL) : 0,
+      height: hasRect ? (maxB - minT) : 0,
+      firstRect: hasRect ? rects[0] : null,
+      rectCount: rects.length,
+      dpr: window.devicePixelRatio || 1,
+      scrollLeft: viewport.scrollLeft,
+      scrollTop: viewport.scrollTop,
+      viewportWidth: viewport.clientWidth || window.innerWidth || 0,
+      viewportHeight: viewport.clientHeight || window.innerHeight || 0,
+      writingMode: currentWritingMode,
+      isCrossParagraph: !!(extra && extra.isCrossParagraph),
+      isNonContent: !!(extra && extra.isNonContent),
+      cleared: !!(extra && extra.cleared)
+    };
+    return JSON.stringify(payload);
+  }
+
+  function computeSingleParagraphSelection(paragraphEl, range) {
+    var startPt = makePointRange(range.startContainer, range.startOffset);
+    var endPt = makePointRange(range.endContainer, range.endOffset);
+
+    var walker = document.createTreeWalker(
+      paragraphEl,
+      NodeFilter.SHOW_TEXT,
+      {
+        acceptNode: function (node) {
+          if (hasNonContentAncestor(node, paragraphEl)) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      }
+    );
+
+    var plainText = "";
+    var offset = 0;
+    var selStart = -1;
+    var selEnd = -1;
+    var node;
+
+    while ((node = walker.nextNode()) !== null) {
+      var data = node.data || "";
+      var len = data.length;
+      if (len > 0) {
+        var beforeRange = startPt.comparePoint(node, len) <= 0;
+        var afterRange = endPt.comparePoint(node, 0) >= 0;
+        if (!beforeRange && !afterRange) {
+          var localStart = startPt.comparePoint(node, 0) >= 0
+            ? 0
+            : (range.startContainer === node ? range.startOffset : 0);
+          var localEnd = endPt.comparePoint(node, len) <= 0
+            ? len
+            : (range.endContainer === node ? range.endOffset : len);
+
+          localStart = Math.max(0, Math.min(len, localStart));
+          localEnd = Math.max(0, Math.min(len, localEnd));
+          if (localEnd > localStart) {
+            if (selStart === -1) selStart = offset + localStart;
+            selEnd = offset + localEnd;
+          }
+        }
+      }
+      plainText += data;
+      offset += len;
+    }
+
+    if (selStart === -1 || selEnd <= selStart) {
+      return null;
+    }
+
+    var quoted = plainText.slice(selStart, selEnd);
+    // Match Kotlin TextAnchor.from(): offsets are UTF-16 code units; prefix/suffix are max 8 Unicode code points.
+    var prefix = Array.from(plainText.slice(0, selStart)).slice(-8).join("");
+    var suffix = Array.from(plainText.slice(selEnd)).slice(0, 8).join("");
+
+    return {
+      paragraphIndex: parseInt(paragraphEl.getAttribute("data-paragraph-index"), 10),
+      utf16Start: selStart,
+      utf16End: selEnd,
+      quoted: quoted,
+      prefix: prefix,
+      suffix: suffix
+    };
+  }
+
+  function hasActiveSelection() {
+    var sel = window.getSelection();
+    return !!(sel && sel.rangeCount > 0 && !sel.isCollapsed);
+  }
+
+  function reportSelection() {
+    var b = bridge();
+    if (!b || !b.onSelectionChanged) return;
+
+    var sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
+      var clearedKey = "cleared";
+      if (lastSelectionKey !== clearedKey) {
+        lastSelectionKey = clearedKey;
+        b.onSelectionChanged(-1, 0, 0, "", "", "", JSON.stringify({
+          cleared: true,
+          isCrossParagraph: false,
+          isNonContent: false,
+          writingMode: currentWritingMode
+        }));
+      }
+      return;
+    }
+
+    var range = sel.getRangeAt(0);
+    var paragraphs = getIntersectingParagraphs(range);
+
+    if (paragraphs.length === 0) {
+      var nonContentRect = collectClientRectsPayload(range, { isNonContent: true, isCrossParagraph: false });
+      lastSelectionKey = "noncontent:" + nonContentRect;
+      b.onSelectionChanged(-1, -1, -1, "", "", "", nonContentRect);
+      return;
+    }
+
+    if (paragraphs.length > 1) {
+      var crossText = sel.toString();
+      var crossRect = collectClientRectsPayload(range, { isCrossParagraph: true, isNonContent: false });
+      lastSelectionKey = "cross:" + crossText + ":" + crossRect;
+      b.onSelectionChanged(-1, -1, -1, crossText, "", "", crossRect);
+      return;
+    }
+
+    var result = computeSingleParagraphSelection(paragraphs[0], range);
+    if (!result) {
+      var emptyContentRect = collectClientRectsPayload(range, { isNonContent: true, isCrossParagraph: false });
+      lastSelectionKey = "noncontent2:" + emptyContentRect;
+      b.onSelectionChanged(-1, -1, -1, "", "", "", emptyContentRect);
+      return;
+    }
+
+    var rectJson = collectClientRectsPayload(range, { isCrossParagraph: false, isNonContent: false });
+    var key = result.paragraphIndex + ":" + result.utf16Start + ":" + result.utf16End + ":" + rectJson;
+    if (lastSelectionKey !== key) {
+      lastSelectionKey = key;
+      b.onSelectionChanged(
+        result.paragraphIndex,
+        result.utf16Start,
+        result.utf16End,
+        result.quoted,
+        result.prefix,
+        result.suffix,
+        rectJson
+      );
+    }
+  }
+
+  function scheduleSelectionReport(delayMs) {
+    if (selectionTimer !== null) {
+      clearTimeout(selectionTimer);
+      selectionTimer = null;
+    }
+    if (delayMs <= 0) {
+      reportSelection();
+    } else {
+      selectionTimer = setTimeout(function () {
+        selectionTimer = null;
+        reportSelection();
+      }, delayMs);
+    }
+  }
+
+  function clearSelectionInternal(notify) {
+    var sel = window.getSelection();
+    if (sel) {
+      sel.removeAllRanges();
+    }
+    if (notify) {
+      lastSelectionKey = "";
+      reportSelection();
+    }
+  }
+
+  document.addEventListener("selectionchange", function () {
+    scheduleSelectionReport(40);
+  });
+
+  viewport.addEventListener("scroll", function () {
+    if (hasActiveSelection()) {
+      scheduleSelectionReport(16);
+    }
+  }, { passive: true });
+
+  window.ShiikaReader = {
+    render: render,
+    updateStyle: applyStyle,
+    clearSelection: function () {
+      clearSelectionInternal(true);
+    },
+    forceReportSelection: function () {
+      lastSelectionKey = "";
+      reportSelection();
+    }
+  };
+})();
