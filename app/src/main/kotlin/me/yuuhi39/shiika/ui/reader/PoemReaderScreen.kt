@@ -124,6 +124,7 @@ fun PoemReaderScreen(
 
     var showAppearanceSheet by remember { mutableStateOf(false) }
     var showBookmarkSheet by remember { mutableStateOf(false) }
+    var showVariantsSheet by remember { mutableStateOf(false) }
     var showNotesExcerptsSheet by remember { mutableStateOf(false) }
     var activeVariant by remember { mutableStateOf<PoemVariant?>(null) }
     var pendingAnnotationAnchor by remember { mutableStateOf<TextAnchor?>(null) }
@@ -300,6 +301,31 @@ fun PoemReaderScreen(
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
                                     fontWeight = if (isBookmarked) FontWeight.Medium else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showVariantsSheet = true
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val variantCount = detail.variants.size
+                                Text(
+                                    text = if (variantCount > 0) {
+                                        bi(isTrad, "校记（$variantCount）", "校記（$variantCount）")
+                                    } else {
+                                        bi(isTrad, "校记", "校記")
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             Box(
@@ -312,9 +338,9 @@ fun PoemReaderScreen(
                                 val count = notes.size + excerpts.size
                                 Text(
                                     text = if (count > 0) {
-                                        bi(isTrad, "笔记与摘抄（$count）", "筆記與摘抄（$count）")
+                                        bi(isTrad, "批注（$count）", "批註（$count）")
                                     } else {
-                                        bi(isTrad, "笔记与摘抄", "筆記與摘抄")
+                                        bi(isTrad, "批注", "批註")
                                     },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -340,9 +366,11 @@ fun PoemReaderScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = bi(isTrad, "分享", "分享"),
+                                    text = bi(isTrad, "诗笺", "詩箋"),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -613,6 +641,14 @@ fun PoemReaderScreen(
             onDismiss = { showBookmarkSheet = false },
             onToggleFolder = viewModel::toggleBookmark,
             onCreateFolder = viewModel::createFolder,
+        )
+    }
+
+    if (showVariantsSheet && detail != null) {
+        PoemVariantsSheet(
+            variants = detail.variants,
+            isTrad = isTrad,
+            onDismiss = { showVariantsSheet = false },
         )
     }
 
@@ -1075,5 +1111,107 @@ private fun SheetUnderlineTab(
                     else androidx.compose.ui.graphics.Color.Transparent,
                 ),
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PoemVariantsSheet(
+    variants: List<PoemVariant>,
+    isTrad: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 200.dp, max = 520.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = bi(isTrad, "异文校记", "異文校記"),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
+            if (variants.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 44.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = bi(isTrad, "本篇暂无异文校记", "本篇暫無異文校記"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(variants, key = { it.id }) { variant ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = bi(
+                                        isTrad,
+                                        "底本：${variant.baseText}",
+                                        "底本：${variant.baseText}",
+                                    ),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = bi(
+                                        isTrad,
+                                        "异文：${variant.variantText}",
+                                        "異文：${variant.variantText}",
+                                    ),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                variant.sourceNote?.takeIf { it.isNotBlank() }?.let { note ->
+                                    Text(
+                                        text = bi(isTrad, "说明：$note", "說明：$note"),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
