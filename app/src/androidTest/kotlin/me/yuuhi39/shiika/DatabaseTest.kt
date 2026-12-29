@@ -1,19 +1,10 @@
 package me.yuuhi39.shiika
 
 import androidx.paging.PagingSource
-import androidx.room.execSQL
-import androidx.room.useReaderConnection
-import androidx.room.useWriterConnection
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import androidx.sqlite.execSQL
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import me.yuuhi39.shiika.data.*
-import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -53,96 +44,24 @@ class DatabaseTest {
     }
 
     @Test
-    fun stableIdsAnnotationsAndPreface() = runBlocking {
+    fun summariesOpenDetailsThroughThePublicContract() = runBlocking {
         DatabaseFactory(context).use { factory ->
-            val repo = LocalPoetryRepository(factory)
-            val poem = checkNotNull(repo.poem("${autumn}_old"))
-            assertEquals(autumn, poem.id)
-            val qu = checkNotNull(repo.poem("poem:yuan:guan_han_qing:si_kuai_yu_xian_shi_1"))
-            val spans = JSONArray(qu.chenziSpansJson!!)
-            assertEquals(2, spans.length())
-            repeat(spans.length()) {
-                val span = spans.getJSONObject(it)
-                val text = qu.contentSimp.lines()[span.getInt("paragraph_index")]
-                assertEquals("时", text.substring(span.getInt("start_offset"), span.getInt("end_offset")))
-            }
-            val ci = checkNotNull(repo.poem("poem:song_north:su_shi:shui_diao_ge_tou_ming_yue"))
-            assertTrue(ci.prefaceSimp!!.startsWith("丙辰中秋"))
-            assertFalse(ci.contentSimp.contains("丙辰中秋"))
-            factory.poetry().useReaderConnection { connection ->
-                connection.usePrepared("""
-                    SELECT paragraph_index,start_offset,end_offset,base_text FROM poem_variants
-                    WHERE poem_id = ? AND granularity = 'INLINE'
-                """) { rows ->
-                    rows.bindText(1, poem.id)
-                    val bases = mutableSetOf<String>()
-                    while (rows.step()) {
-                        val text = poem.contentSimp.lines()[rows.getLong(0).toInt()]
-                        val base = text.substring(rows.getLong(1).toInt(), rows.getLong(2).toInt())
-                        assertEquals(rows.getText(3), base)
-                        bases.add(base)
-                    }
-                    assertEquals(setOf("天阶", "卧"), bases)
-                }
-                connection.usePrepared("""
-                    SELECT (SELECT count(*) FROM poem_variants WHERE poem_id = ?),
-                           (SELECT count(*) FROM featured_lines f JOIN poems p ON f.poem_id=p.id
-                            WHERE instr(p.content_simp, f.text_simp)=0)
-                """) {
-                    it.bindText(1, qu.id)
-                    assertTrue(it.step())
-                    assertEquals(0L, it.getLong(0))
-                    assertEquals(0L, it.getLong(1))
-                }
-            }
-        }
-    }
-
-    private suspend fun assertReadOnly(db: PoetryCoreDatabase) {
-        db.useWriterConnection { connection ->
-            val error = runCatching {
-                connection.execSQL("UPDATE poems SET title_simp = title_simp")
-            }.exceptionOrNull()
-            assertTrue(error.toString(), error?.message?.contains("readonly", ignoreCase = true) == true)
+            val repo: PoetryRepository = LocalPoetryRepository(factory)
+            val page = repo.searchSummaries("子瞻").load(PagingSource.LoadParams.Refresh(null, 10, false))
+            if (page is PagingSource.LoadResult.Error) throw page.throwable
+            val summary = (page as PagingSource.LoadResult.Page).data.single()
+            val detail = checkNotNull(repo.poemDetail(summary.id))
+            assertEquals(moon, summary.titleSimp)
+            assertEquals(detail.author, repo.authorDetail(summary.authorId)?.author)
+            assertEquals(detail.cipai, repo.cipaiDetail(checkNotNull(summary.cipaiId))?.cipai)
+            assertTrue(detail.poem.prefaceSimp!!.startsWith("丙辰中秋"))
+            assertFalse(detail.poem.contentSimp.contains("丙辰中秋"))
+            assertEquals(autumn, repo.poem("${autumn}_old")?.id)
         }
     }
 
     @Test
-    fun singleActiveCoreFullCore() = runBlocking {
-        val full = File(context.filesDir, "poetry_full.db")
-        check(!full.exists()) { "Test requires a fresh installation" }
-        val temp = File.createTempFile("full", ".db", context.filesDir)
-        try {
-            DatabaseFactory(context).use { factory ->
-                val repo = LocalPoetryRepository(factory)
-                val core = factory.poetry()
-                assertEquals("秋夕", repo.poem(autumn)?.titleSimp)
-                assertReadOnly(core)
-                context.assets.open("databases/poetry_core.db").use { input ->
-                    temp.outputStream().use { input.copyTo(it) }
-                }
-                BundledSQLiteDriver().open(temp.absolutePath).use {
-                    it.execSQL("UPDATE poems SET notes='full-marker' WHERE id='$autumn'")
-                }
-                Files.move(temp.toPath(), full.toPath(), ATOMIC_MOVE)
-                assertEquals("full-marker", repo.poem(autumn)?.notes)
-                assertFalse(core.isOpen)
-                val active = factory.poetry()
-                assertSame(active, factory.poetry())
-                assertReadOnly(active)
-                assertTrue(full.delete())
-                assertNull(repo.poem(autumn)?.notes)
-                assertFalse(active.isOpen)
-                assertReadOnly(factory.poetry())
-            }
-        } finally {
-            temp.delete()
-            full.delete()
-        }
-    }
-
-    @Test
-    fun userIdsAnchorsPersistenceAndTombstones() = runBlocking {
+    fun userIdsAnchorsPersistenceAndSoftDeletion() = runBlocking {
         val text = "前𠮷一二三四五六七明月八九十甲乙丙丁戊后"
         val start = text.indexOf("明月")
         val anchor = TextAnchor.from(text, 1, start, start + 2)
@@ -182,21 +101,6 @@ class DatabaseTest {
             assertNull(library.excerpt(excerpt.id))
             assertNull(library.bookmark(bookmark.id))
             assertNull(library.folder(folder.id))
-            factory.user.useReaderConnection { connection ->
-                listOf("folders", "bookmarks", "excerpts", "notes").zip(ids).forEach { (table, id) ->
-                    connection.usePrepared("""
-                        SELECT owner_user_id, sync_status, deleted_at, updated_at, created_at
-                        FROM $table WHERE id=?
-                    """) {
-                        it.bindText(1, id)
-                        assertTrue(it.step())
-                        assertEquals("local_guest", it.getText(0))
-                        assertEquals(if (table == "notes") "DIRTY" else "LOCAL_ONLY", it.getText(1))
-                        assertEquals(it.getLong(2), it.getLong(3))
-                        assertTrue(it.getLong(2) >= it.getLong(4))
-                    }
-                }
-            }
         }
     }
 

@@ -13,11 +13,41 @@ object GuestAuthProvider : AuthProvider {
 interface PoetryRepository {
     fun search(keyword: String, scope: Scope = Scope.ALL): PagingSource<Int, Poem>
     suspend fun poem(id: String): Poem?
+
+    fun searchSummaries(keyword: String, scope: Scope = Scope.ALL): PagingSource<Int, PoemSummary>
+    fun browsePoems(filter: PoemFilter): PagingSource<Int, PoemSummary>
+    suspend fun listDynasties(): List<DynastyWithCount>
+    suspend fun listFormCategories(): List<FormCategoryCount>
+    suspend fun listCollections(): List<CollectionWithCount>
+    suspend fun listCipai(): List<CipaiWithCount>
+    suspend fun listAuthors(dynastyId: String? = null): List<AuthorSummary>
+
+    suspend fun poemDetail(id: String): PoemDetail?
+    suspend fun authorDetail(id: String): AuthorDetail?
+    suspend fun cipaiDetail(id: String): CipaiDetail?
 }
 
 class LocalPoetryRepository(private val databases: DatabaseFactory) : PoetryRepository {
-    override fun search(keyword: String, scope: Scope) = databases.poetry().poems().search(keyword, scope)
-    override suspend fun poem(id: String) = databases.poetry().poems().find(id)
+    // Resolve once per operation. A prior DAO may belong to the now-inactive database.
+    private val dao get() = databases.poetry().poems()
+
+    override fun search(keyword: String, scope: Scope) = dao.search(keyword, scope)
+    override suspend fun poem(id: String) = dao.find(id)
+    override fun searchSummaries(keyword: String, scope: Scope) = dao.searchSummaries(keyword, scope)
+    override fun browsePoems(filter: PoemFilter) = dao.browse(
+        filter.dynastyId, filter.formCategory, filter.subgenre,
+        filter.cipaiId, filter.collectionId, filter.authorId,
+    )
+
+    override suspend fun listDynasties() = dao.listDynasties()
+    override suspend fun listFormCategories() = dao.listFormCategories()
+    override suspend fun listCollections() = dao.listCollections()
+    override suspend fun listCipai() = dao.listCipai()
+    override suspend fun listAuthors(dynastyId: String?) = dao.listAuthors(dynastyId)
+
+    override suspend fun poemDetail(id: String) = dao.poemDetail(id)
+    override suspend fun authorDetail(id: String) = dao.authorDetail(id)
+    override suspend fun cipaiDetail(id: String) = dao.cipaiDetail(id)
 }
 
 interface UserLibraryRepository {

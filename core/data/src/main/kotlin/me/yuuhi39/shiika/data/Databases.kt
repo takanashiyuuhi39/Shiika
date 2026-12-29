@@ -14,7 +14,7 @@ import androidx.room.RoomDatabase
     version = 2,
 )
 abstract class PoetryCoreDatabase : RoomDatabase() {
-    abstract fun poems(): PoemDao
+    internal abstract fun poems(): PoemDao
 }
 
 @Database(
@@ -22,5 +22,5 @@ abstract class PoetryCoreDatabase : RoomDatabase() {
     version = 2,
 )
 abstract class UserDataDatabase : RoomDatabase() {
-    abstract fun library(): LibraryDao
+    internal abstract fun library(): LibraryDao
 }

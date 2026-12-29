@@ -5,7 +5,7 @@ import androidx.room.Insert
 import androidx.room.Query
 
 @Dao
-interface LibraryDao {
+internal interface LibraryDao {
     @Insert
     suspend fun insert(item: Folder)
 

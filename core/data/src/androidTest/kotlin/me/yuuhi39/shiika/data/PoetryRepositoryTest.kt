@@ -1,0 +1,196 @@
+package me.yuuhi39.shiika.data
+
+import androidx.paging.PagingSource
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+
+private suspend fun PagingSource<Int, PoemSummary>.page(params: PagingSource.LoadParams<Int>) =
+    when (val result = load(params)) {
+        is PagingSource.LoadResult.Page -> result
+        is PagingSource.LoadResult.Error -> throw result.throwable
+        is PagingSource.LoadResult.Invalid -> error("Unexpected invalidation")
+    }
+
+internal suspend fun PagingSource<Int, PoemSummary>.rows(): List<PoemSummary> =
+    page(PagingSource.LoadParams.Refresh(null, 50, false)).data
+
+class PoetryRepositoryTest {
+    private val factory = DatabaseFactory(InstrumentationRegistry.getInstrumentation().targetContext)
+    private val repo: PoetryRepository = LocalPoetryRepository(factory)
+    private val autumn = "poem:tang:du_mu:qiu_xi"
+    private val su = "author:song_north:su_shi"
+    private val dongpo = "author:song:su_dong_po"
+    private val moon = "poem:song_north:su_shi:shui_diao_ge_tou_ming_yue"
+    private val dream = "cipai:ru_meng_ling"
+
+    @After
+    fun close() = factory.close()
+
+    @Test
+    fun summaryProjectionAndAllScopes() = runBlocking {
+        suspend fun hits(text: String, scope: Scope = Scope.ALL) = repo.searchSummaries(text, scope).rows()
+        val row = hits("東坡居士").single()
+        assertEquals(moon, row.id)
+        assertEquals(su, row.authorId)
+        assertEquals("苏轼", row.authorNameSimp)
+        assertEquals("蘇軾", row.authorNameTrad)
+        assertEquals("song_north", row.dynastyId)
+        assertEquals("北宋", row.dynastyNameSimp)
+        assertEquals("北宋", row.dynastyNameTrad)
+        assertEquals("水调歌头·明月几时有", row.titleSimp)
+        assertEquals("水調歌頭·明月幾時有", row.titleTrad)
+        assertEquals("水调歌头", row.cipaiNameSimp)
+        assertEquals("水調歌頭", row.cipaiNameTrad)
+        assertEquals(FormCategory.CI, row.formCategory)
+        assertTrue(row.firstLineSimp.startsWith("明月几时有"))
+        assertTrue(row.firstLineTrad.startsWith("明月幾時有"))
+        assertFalse(row.firstLineSimp.contains('\n'))
+        assertTrue(row in hits("月"))
+        assertEquals(row, hits("子瞻").single())
+        assertEquals(row, hits("东坡乐府", Scope.COLLECTION).single())
+        assertEquals(2, hits("全宋詞", Scope.COLLECTION).size)
+        assertEquals(hits("鹳雀", Scope.TITLE_ONLY), hits("鸛雀", Scope.TITLE_ONLY))
+        assertEquals("王之渙", hits("鹳雀", Scope.TITLE_ONLY).single().authorNameTrad)
+        assertEquals(autumn, hits("臥看", Scope.CONTENT_ONLY).single().id)
+        val han = hits("采莲", Scope.CONTENT_ONLY).single()
+        assertEquals("汉", han.dynastyNameSimp)
+        assertEquals("漢", han.dynastyNameTrad)
+        assertNull(han.cipaiNameTrad)
+        assertTrue(hits("卧看", Scope.TITLE_ONLY).isEmpty())
+        assertTrue(hits("秋夕", Scope.CONTENT_ONLY).isEmpty())
+        assertTrue(hits("子瞻", Scope.COLLECTION).isEmpty())
+        assertTrue(hits("。").isEmpty())
+    }
+
+    @Test
+    fun dynastyAndAuthorCountsUseTheirOwnDynasties() = runBlocking {
+        val dynasties = repo.listDynasties()
+        assertEquals(dynasties.sortedBy { it.sortOrder }, dynasties)
+        val song = dynasties.single { it.id == "song" }
+        val rows = repo.browsePoems(PoemFilter(dynastyId = song.id)).rows()
+        assertEquals(2, song.poemCount)
+        assertEquals(song.poemCount, rows.size)
+        assertEquals(setOf("苏轼", "李清照"), rows.map { it.authorNameSimp }.toSet())
+        for (dynasty in dynasties) {
+            assertEquals(dynasty.poemCount, repo.browsePoems(PoemFilter(dynastyId = dynasty.id)).rows().size)
+        }
+        val authors = repo.listAuthors("song")
+        assertEquals(2, authors.size)
+        assertEquals(authors, repo.listAuthors("song_north") + repo.listAuthors("song_south"))
+        assertEquals("苏轼", authors.first().nameSimp)
+        assertEquals("蘇軾", authors.first().nameTrad)
+        assertEquals("北宋·南宋", authors.last().dynastySpan)
+        assertEquals("南宋", authors.last().primaryDynastyNameTrad)
+        assertEquals("song_south", authors.last().primaryDynastyId)
+        assertEquals(repo.listAuthors().sumOf { it.poemCount }, repo.browsePoems(PoemFilter()).rows().size)
+        assertTrue(repo.listAuthors("unknown").isEmpty())
+    }
+
+    @Test
+    fun categoryCountsAndCombinedFilters() = runBlocking {
+        val forms = repo.listFormCategories().associate { it.formCategory to it.poemCount }
+        assertEquals(mapOf(FormCategory.SHI to 8, FormCategory.CI to 2, FormCategory.QU to 3), forms)
+        val collections = repo.listCollections()
+        val song = collections.single { it.nameSimp == "全宋词" }
+        assertEquals("全宋詞", song.nameTrad)
+        assertEquals(2, song.poemCount)
+        assertEquals(song.poemCount, repo.browsePoems(PoemFilter(collectionId = song.id)).rows().size)
+        val filter = PoemFilter(
+            dynastyId = "song", formCategory = FormCategory.CI, subgenre = "CI",
+            cipaiId = "cipai:shui_diao_ge_tou", collectionId = song.id, authorId = dongpo,
+        )
+        assertEquals(moon, repo.browsePoems(filter).rows().single().id)
+        assertEquals(repo.browsePoems(filter.copy(authorId = su)).rows(), repo.browsePoems(filter).rows())
+        for (incompatible in listOf(
+            filter.copy(dynastyId = "tang"), filter.copy(formCategory = FormCategory.QU),
+            filter.copy(subgenre = "QIJUE"), filter.copy(cipaiId = dream),
+            filter.copy(collectionId = "missing"), filter.copy(authorId = "missing"),
+        )) {
+            assertTrue(repo.browsePoems(incompatible).rows().isEmpty())
+        }
+        assertEquals(autumn, repo.browsePoems(PoemFilter(dynastyId = "tang", subgenre = "QIJUE")).rows().single().id)
+    }
+
+    @Test
+    fun paginationHasStableOrderWithoutCollectionDuplicates() = runBlocking {
+        val order = repo.listDynasties().associate { it.id to it.sortOrder }
+        val source = repo.browsePoems(PoemFilter())
+        val rows = mutableListOf<PoemSummary>()
+        var page = source.page(PagingSource.LoadParams.Refresh(null, 3, false))
+        while (true) {
+            rows += page.data
+            val key = page.nextKey ?: break
+            page = source.page(PagingSource.LoadParams.Append(key, 3, false))
+        }
+        assertEquals(13, rows.size)
+        assertEquals(13, rows.map { it.id }.distinct().size)
+        assertEquals(rows.sortedWith(compareBy({ order.getValue(it.dynastyId) }, { it.id })), rows)
+    }
+
+    @Test
+    fun redirectedAuthorDetailAndBrowseAgree() = runBlocking {
+        val detail = checkNotNull(repo.authorDetail(dongpo))
+        assertEquals(su, detail.author.id)
+        assertEquals("song_north", detail.primaryDynasty.id)
+        assertEquals(setOf("东坡", "东坡居士", "子瞻"), detail.aliases.map { it.aliasSimp }.toSet())
+        assertEquals(detail, repo.authorDetail(su))
+        val results = repo.browsePoems(PoemFilter(authorId = dongpo)).rows()
+        assertEquals(detail.poemCount, results.size)
+        assertEquals(moon, results.single().id)
+        assertNull(repo.authorDetail(autumn + "_old"))
+    }
+
+    @Test
+    fun redirectedPoemAggregatesTwoCollectionsAndThreeOrderedVariants() = runBlocking {
+        val detail = checkNotNull(repo.poemDetail(autumn + "_old"))
+        assertEquals(autumn, detail.poem.id)
+        assertEquals("杜牧", detail.author.nameSimp)
+        assertEquals("唐", detail.dynasty.nameTrad)
+        assertNull(detail.cipai)
+        assertTrue(detail.chenziSpans.isEmpty())
+        assertEquals(setOf("全唐诗", "唐诗三百首"), detail.collections.map { it.collection.nameSimp }.toSet())
+        assertEquals(listOf("银", "天阶", "卧"), detail.variants.map { it.baseText })
+        assertEquals(Granularity.NOTE_ONLY, detail.variants.first().granularity)
+        for (reading in detail.variants.drop(1)) {
+            assertEquals(Granularity.INLINE, reading.granularity)
+            val paragraph = detail.poem.contentSimp.lines()[reading.paragraphIndex!!]
+            assertEquals(reading.baseText, paragraph.substring(reading.startOffset!!, reading.endOffset!!))
+        }
+        val ci = checkNotNull(repo.poemDetail(moon))
+        assertEquals("水調歌頭", ci.cipai?.canonicalNameTrad)
+        assertEquals("苏轼词集", ci.collections.single { it.collection.nameSimp == "东坡乐府" }.note)
+        assertNull(repo.poemDetail("missing"))
+    }
+
+    @Test
+    fun chenZiSpansAreParsedAsUtf16Offsets() = runBlocking {
+        val detail = checkNotNull(repo.poemDetail("poem:yuan:guan_han_qing:si_kuai_yu_xian_shi_1"))
+        assertEquals(listOf(ChenziSpan(0, 9, 10), ChenziSpan(0, 12, 13)), detail.chenziSpans)
+        for (span in detail.chenziSpans) {
+            val line = detail.poem.contentSimp.lines()[span.paragraphIndex]
+            assertEquals("时", line.substring(span.startOffset, span.endOffset))
+        }
+        assertTrue(detail.variants.isEmpty())
+    }
+
+    @Test
+    fun cipaiDirectoryAndPatternDetailAgree() = runBlocking {
+        val entries = repo.listCipai()
+        val entry = entries.single { it.id == dream }
+        assertEquals("如梦令", entry.canonicalNameSimp)
+        assertEquals("如夢令", entry.canonicalNameTrad)
+        assertEquals(setOf("忆仙姿", "宴桃源"), entry.aliases.map { it.aliasSimp }.toSet())
+        val detail = checkNotNull(repo.cipaiDetail(dream))
+        assertEquals(dream, detail.cipai.id)
+        assertEquals(entry.aliases.toSet(), detail.aliases.toSet())
+        assertEquals(1, detail.poemCount)
+        assertEquals(entry.poemCount, detail.poemCount)
+        assertEquals(33, detail.patterns.single().charCount)
+        assertEquals(PatternSource.LONGPU, detail.patterns.single().source)
+        assertEquals("李清照", repo.browsePoems(PoemFilter(cipaiId = dream)).rows().single().authorNameSimp)
+        assertNull(repo.cipaiDetail("missing"))
+    }
+}
