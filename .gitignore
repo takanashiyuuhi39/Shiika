@@ -1,0 +1,12 @@
+/.gradle/
+/.kotlin/
+/.idea/
+**/build/
+/local.properties
+*.iml
+.venv/
+__pycache__/
+*.py[cod]
+*.db-journal
+*.db-shm
+*.db-wal
