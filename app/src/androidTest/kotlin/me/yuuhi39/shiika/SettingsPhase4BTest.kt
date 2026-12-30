@@ -1,25 +1,40 @@
 package me.yuuhi39.shiika
 
+import android.content.Context
 import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.widget.FrameLayout
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileNotFoundException
+import java.security.KeyStoreException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import me.yuuhi39.shiika.data.CustomFontManager
+import me.yuuhi39.shiika.data.DatabaseFactory
 import me.yuuhi39.shiika.data.FontImportResult
+import me.yuuhi39.shiika.data.LocalPrivacyConsentManager
+import me.yuuhi39.shiika.data.OfflinePackManager
 import me.yuuhi39.shiika.data.PackState
 import me.yuuhi39.shiika.data.PackType
 import me.yuuhi39.shiika.data.TextAnchor
+import me.yuuhi39.shiika.data.UserBackupManager
+import me.yuuhi39.shiika.data.WebDavBackupClient
+import me.yuuhi39.shiika.settings.ReaderPreferencesRepository
 import me.yuuhi39.shiika.settings.StoredWebDavSettings
 import me.yuuhi39.shiika.settings.WebDavSettingsStore
 import me.yuuhi39.shiika.ui.reader.READER_ASSET_HOST
@@ -31,6 +46,7 @@ import me.yuuhi39.shiika.ui.reader.buildCustomFontUrl
 import me.yuuhi39.shiika.ui.settings.LicensesRepository
 import me.yuuhi39.shiika.ui.settings.LicensesScreenContent
 import me.yuuhi39.shiika.ui.settings.SettingsScreenContent
+import me.yuuhi39.shiika.ui.settings.SettingsViewModel
 import me.yuuhi39.shiika.ui.theme.ShiikaTheme
 import me.yuuhi39.shiika.ui.theme.loadReaderFontFamily
 import me.yuuhi39.shiika.ui.theme.loadWenKaiFontFamily
@@ -354,6 +370,85 @@ class SettingsPhase4BTest {
     }
 
     @Test
+    fun keystoreFailureClearsLegacyAndStalePasswordsWithoutSavingPlaintext() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("shiika_webdav_prefs", Context.MODE_PRIVATE)
+        val normal = WebDavSettingsStore(context)
+        val original = normal.load()
+        val unavailable = WebDavSettingsStore(context) { throw KeyStoreException("Unavailable") }
+        val sample = StoredWebDavSettings(username = "reader", password = "session-only-value")
+        try {
+            normal.clear()
+            assertTrue(prefs.edit().putString("password_plain", "legacy").commit())
+            assertEquals("", unavailable.load().password)
+            assertFalse(prefs.contains("password_plain"))
+
+            assertTrue(normal.save(sample.copy(password = "previous")))
+            assertTrue(prefs.contains("password_enc"))
+            assertTrue(prefs.edit().putString("password_plain", "legacy").commit())
+            assertFalse(unavailable.save(sample))
+            assertFalse(prefs.contains("password_plain"))
+            assertFalse(prefs.contains("password_enc"))
+            assertTrue(prefs.all.values.none { it.toString().contains(sample.password) })
+            val xml = File(context.applicationInfo.dataDir, "shared_prefs/shiika_webdav_prefs.xml").readText()
+            assertFalse(xml.contains(sample.password) || xml.contains("legacy") || xml.contains("previous"))
+            assertEquals(sample.copy(password = ""), WebDavSettingsStore(context).load())
+            assertTrue(unavailable.save(sample.copy(password = "")))
+        } finally {
+            normal.save(original)
+        }
+    }
+
+    private fun withSettings(block: suspend (SettingsViewModel) -> Unit) = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val normal = WebDavSettingsStore(context)
+        val original = normal.load()
+        val unavailable = WebDavSettingsStore(context) { throw KeyStoreException("Unavailable") }
+        val privacy = LocalPrivacyConsentManager()
+        DatabaseFactory(context).use { databases ->
+            val backup = UserBackupManager(databases)
+            val vm = SettingsViewModel(
+                OfflinePackManager(databases, privacy), CustomFontManager(context),
+                backup, WebDavBackupClient(backup, privacy), ReaderPreferencesRepository(context),
+                privacy, unavailable,
+            )
+            try {
+                block(vm)
+            } finally {
+                vm.viewModelScope.cancel()
+                normal.save(original)
+            }
+        }
+    }
+
+    private suspend fun noticeAfter(vm: SettingsViewModel, action: () -> Unit) = withTimeout(10_000) {
+        val notice = async(start = CoroutineStart.UNDISPATCHED) { vm.notices.first() }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { action() }
+        notice.await()
+    }
+
+    @Test
+    fun failedEncryptionKeepsOnlySessionPasswordAndNotifiesReader() = withSettings { vm ->
+        val notice = noticeAfter(vm) {
+            vm.updateWebDavSettings { it.copy(password = "session-only-value") }
+        }
+        assertTrue(notice.message.contains("本次"))
+        assertFalse(notice.message.any { it in 'a'..'z' || it in 'A'..'Z' })
+        assertTrue(vm.webDavSettings.value.password == "session-only-value")
+        assertTrue(noticeAfter(vm) { vm.testWebDavConnection(false) }.needsConsent)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assertTrue(WebDavSettingsStore(context).load().password.isEmpty())
+    }
+
+    @Test
+    fun missingOrRevokedFontDocumentReturnsAReadableError() = withSettings { vm ->
+        for (failure in listOf(FileNotFoundException(), SecurityException())) {
+            val notice = noticeAfter(vm) { vm.importFont("测试字体", false) { throw failure } }
+            assertEquals("读取字体文件失败，请重试", notice.message)
+        }
+    }
+
+    @Test
     fun settingsAndLicensesScreensRenderWithoutCrashAndLoadOfflineLicenses() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val docs = LicensesRepository.loadAll(context)
@@ -373,7 +468,7 @@ class SettingsPhase4BTest {
                 remoteFileName = "backup.json",
             )
             assertFalse("toString() must mask password", sample.toString().contains("secret-password-value"))
-            store.save(sample)
+            assertTrue(store.save(sample))
             val loaded = store.load()
             assertEquals(sample.baseUrl, loaded.baseUrl)
             assertEquals(sample.username, loaded.username)

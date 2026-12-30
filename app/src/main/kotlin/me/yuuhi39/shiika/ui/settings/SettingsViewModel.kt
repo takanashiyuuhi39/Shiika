@@ -18,9 +18,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.yuuhi39.shiika.data.CustomFontManager
 import me.yuuhi39.shiika.data.FontImportResult
@@ -35,6 +38,7 @@ import me.yuuhi39.shiika.data.WebDavBackupClient
 import me.yuuhi39.shiika.data.WebDavConfig
 import me.yuuhi39.shiika.data.WebDavResult
 import me.yuuhi39.shiika.settings.ReaderPreferencesRepository
+import me.yuuhi39.shiika.settings.ScriptMode
 import me.yuuhi39.shiika.settings.StoredWebDavSettings
 import me.yuuhi39.shiika.settings.WebDavSettingsStore
 import me.yuuhi39.shiika.ui.common.bi
@@ -221,8 +225,14 @@ class SettingsViewModel @Inject constructor(
     fun importFont(displayName: String, isTrad: Boolean, openStream: () -> InputStream?) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                val stream = openStream() ?: return@withContext FontImportResult.IoError
-                stream.use { customFontManager.importFont(displayName, it) }
+                try {
+                    val stream = openStream() ?: return@withContext FontImportResult.IoError
+                    stream.use { customFontManager.importFont(displayName, it) }
+                } catch (_: IOException) {
+                    FontImportResult.IoError
+                } catch (_: SecurityException) {
+                    FontImportResult.IoError
+                }
             }
             when (result) {
                 is FontImportResult.Installed -> {
@@ -369,15 +379,34 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    private val settingsWrites = Mutex()
+    private var passwordWarningShown = false
+
     fun updateWebDavSettings(transform: (StoredWebDavSettings) -> StoredWebDavSettings) {
         val next = transform(_webDavSettings.value)
         _webDavSettings.value = next
-        webDavSettingsStore.save(next)
+        viewModelScope.launch {
+            settingsWrites.withLock {
+                if (_webDavSettings.value != next) return@withLock
+                val saved = withContext(Dispatchers.IO) { webDavSettingsStore.save(next) }
+                if (saved) {
+                    passwordWarningShown = false
+                } else if (!passwordWarningShown && _webDavSettings.value == next) {
+                    val isTrad = prefsRepository.globalAppearance.first().scriptMode == ScriptMode.TRAD
+                    val message = if (next.password.isEmpty()) {
+                        bi(isTrad, "未能保存设置，请稍后重试", "未能儲存設置，請稍後重試")
+                    } else {
+                        bi(isTrad, "密码未能加密保存，仅供本次会话使用", "密碼未能加密儲存，僅供本次會話使用")
+                    }
+                    _notices.emit(SettingsNotice(message))
+                    passwordWarningShown = true
+                }
+            }
+        }
     }
 
     private fun buildWebDavConfig(): WebDavConfig {
         val s = _webDavSettings.value
-        webDavSettingsStore.save(s)
         return WebDavConfig(
             baseUrl = s.baseUrl.trim(),
             username = s.username,
