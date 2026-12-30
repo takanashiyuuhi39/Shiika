@@ -65,7 +65,7 @@ def parse_paragraph(text, index, is_qu):
         clean += text[cursor:match.start()]
         cursor = match.end()
         inner = match[1].strip()
-        # Compact sung syllables or explicit 衬字 markers. Editorial prose stays in notes.
+        # Compact sung syllables or explicit 衬字 markers. Unknown fragments are audit-only.
         if is_qu and not TRIGGER.search(inner):
             filler = re.fullmatch(r"(?:[衬襯]字[：:]([\u3400-\u9fff]+)|([\u3400-\u9fff]{1,3}))", inner)
             if filler and not re.search("注|按|疑|校|原文|异文|異文|说明|說明|未知|缺字", inner):
@@ -86,6 +86,9 @@ def parse_paragraph(text, index, is_qu):
         pos = clean.rfind(base) if base else -1
         item = dict(base_text=SIMP(base), variant_text=SIMP(alt), source_note=match[0],
                     granularity="NOTE_ONLY")
+        if item["base_text"] == item["variant_text"]:
+            notes.append(match[0])
+            continue
         if pos >= 0:
             start = utf16(clean[:pos])
             item.update(granularity="INLINE", paragraph_index=index,
@@ -94,6 +97,9 @@ def parse_paragraph(text, index, is_qu):
     clean += text[cursor:]
     if re.search(r"[()（）]", clean):
         notes.append(clean)
+        # Malformed or nested markup makes span positions unreliable. Let the
+        # caller reject the record instead of silently truncating the poem.
+        return None, [], [], notes
     return clean, spans, variants, notes
 
 
@@ -103,7 +109,8 @@ def featured_lines(paragraphs):
         for sentence in re.findall(r"[^。！？；]+[。！？]", paragraph):
             line = sentence.strip()
             clauses = re.split("[，、]", line[:-1])
-            if (2 <= len(clauses) <= 3 and all(3 <= len(s) <= 10 and s.isalpha() for s in clauses)
+            if (2 <= len(clauses) <= 3
+                    and all(re.fullmatch(r"[\u3400-\u9fff]{3,10}", s) for s in clauses)
                     and not re.search("[□〇○�缺]|[()（）]", line) and line not in seen):
                 seen.add(line)
                 yield line

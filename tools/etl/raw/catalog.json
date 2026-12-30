@@ -3,6 +3,7 @@
     {"id":"pre_qin","name":"先秦","end_year":-221},
     {"id":"han","name":"汉","start_year":-202,"end_year":220},
     {"id":"tang","name":"唐","start_year":618,"end_year":907},
+    {"id":"five_dynasties","name":"五代十国","start_year":907,"end_year":979},
     {"id":"song","name":"宋","start_year":960,"end_year":1279},
     {"id":"song_north","name":"北宋","parent_id":"song","start_year":960,"end_year":1127},
     {"id":"song_south","name":"南宋","parent_id":"song","start_year":1127,"end_year":1279},

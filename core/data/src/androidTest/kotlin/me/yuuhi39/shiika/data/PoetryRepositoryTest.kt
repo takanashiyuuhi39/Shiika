@@ -15,7 +15,14 @@ private suspend fun PagingSource<Int, PoemSummary>.page(params: PagingSource.Loa
     }
 
 internal suspend fun PagingSource<Int, PoemSummary>.rows(): List<PoemSummary> =
-    page(PagingSource.LoadParams.Refresh(null, 50, false)).data
+    buildList {
+        var result = page(PagingSource.LoadParams.Refresh(null, 100, false))
+        while (true) {
+            addAll(result.data)
+            val key = result.nextKey ?: break
+            result = page(PagingSource.LoadParams.Append(key, 100, false))
+        }
+    }
 
 class PoetryRepositoryTest {
     private val factory = DatabaseFactory(InstrumentationRegistry.getInstrumentation().targetContext)
@@ -55,7 +62,7 @@ class PoetryRepositoryTest {
         assertEquals(hits("鹳雀", Scope.TITLE_ONLY), hits("鸛雀", Scope.TITLE_ONLY))
         assertEquals("王之渙", hits("鹳雀", Scope.TITLE_ONLY).single().authorNameTrad)
         assertEquals(autumn, hits("臥看", Scope.CONTENT_ONLY).single().id)
-        val han = hits("采莲", Scope.CONTENT_ONLY).single()
+        val han = hits("采莲", Scope.CONTENT_ONLY).single { it.titleSimp == "江南" }
         assertEquals("汉", han.dynastyNameSimp)
         assertEquals("漢", han.dynastyNameTrad)
         assertNull(han.cipaiNameTrad)
@@ -66,25 +73,65 @@ class PoetryRepositoryTest {
     }
 
     @Test
+    fun curatedWorksMatchAcrossScriptsAndCollections() = runBlocking {
+        val poem = repo.searchSummaries("床前明月光", Scope.CONTENT_ONLY).rows().single()
+        assertEquals("静夜思", poem.titleSimp)
+        assertEquals("靜夜思", poem.titleTrad)
+        assertEquals("李白", poem.authorNameTrad)
+        assertEquals(poem, repo.searchSummaries("靜夜思", Scope.TITLE_ONLY).rows().single())
+        assertEquals(305, repo.searchSummaries("詩經", Scope.COLLECTION).rows().size)
+        assertEquals(50, repo.browsePoems(PoemFilter(dynastyId = "modern_pre_1949")).rows().size)
+        assertEquals("譚嗣同", repo.searchSummaries("山入潼關", Scope.CONTENT_ONLY).rows().single().authorNameTrad)
+    }
+
+    @Test
+    fun featuredLinesWrapAndResolveBothScriptsFromTheOriginalWork() = runBlocking {
+        val count = repo.featuredLineCount().toLong()
+        assertEquals(8082L, count)
+        assertEquals(repo.featuredLine(0), repo.featuredLine(count))
+        assertEquals(repo.featuredLine(count - 1), repo.featuredLine(-1))
+        assertEquals(repo.featuredLine(Math.floorMod(Long.MIN_VALUE, count)), repo.featuredLine(Long.MIN_VALUE))
+        val lines = (0L..15L).map { checkNotNull(repo.featuredLine(it)) }
+        assertEquals(lines.size, lines.distinctBy { it.id }.size)
+        assertTrue(lines.any { it.titleSimp != it.titleTrad })
+        assertTrue(lines.any { it.authorNameSimp != it.authorNameTrad })
+        assertTrue(lines.any { it.dynastyNameSimp != it.dynastyNameTrad })
+        for (line in lines) {
+            val detail = checkNotNull(repo.poemDetail(line.poemId))
+            assertEquals(detail.author.id, line.authorId)
+            assertEquals(detail.author.nameSimp, line.authorNameSimp)
+            assertEquals(detail.author.nameTrad, line.authorNameTrad)
+            assertEquals(detail.dynasty.nameSimp, line.dynastyNameSimp)
+            assertEquals(detail.dynasty.nameTrad, line.dynastyNameTrad)
+            assertEquals(detail.poem.titleSimp, line.titleSimp)
+            assertEquals(detail.poem.titleTrad, line.titleTrad)
+            assertTrue(line.textSimp in detail.poem.contentSimp)
+            assertTrue(line.textTrad in detail.poem.contentTrad)
+        }
+    }
+
+    @Test
     fun dynastyAndAuthorCountsUseTheirOwnDynasties() = runBlocking {
         val dynasties = repo.listDynasties()
         assertEquals(dynasties.sortedBy { it.sortOrder }, dynasties)
         val song = dynasties.single { it.id == "song" }
         val rows = repo.browsePoems(PoemFilter(dynastyId = song.id)).rows()
-        assertEquals(2, song.poemCount)
+        assertEquals(172, song.poemCount)
         assertEquals(song.poemCount, rows.size)
-        assertEquals(setOf("苏轼", "李清照"), rows.map { it.authorNameSimp }.toSet())
+        assertTrue(rows.map { it.authorNameSimp }.containsAll(listOf("苏轼", "李清照", "辛弃疾")))
         for (dynasty in dynasties) {
             assertEquals(dynasty.poemCount, repo.browsePoems(PoemFilter(dynastyId = dynasty.id)).rows().size)
         }
         val authors = repo.listAuthors("song")
-        assertEquals(2, authors.size)
+        assertEquals(22, authors.size)
         assertEquals(authors, repo.listAuthors("song_north") + repo.listAuthors("song_south"))
-        assertEquals("苏轼", authors.first().nameSimp)
-        assertEquals("蘇軾", authors.first().nameTrad)
-        assertEquals("北宋·南宋", authors.last().dynastySpan)
-        assertEquals("南宋", authors.last().primaryDynastyNameTrad)
-        assertEquals("song_south", authors.last().primaryDynastyId)
+        val dongpo = authors.single { it.id == su }
+        val li = authors.single { it.nameSimp == "李清照" }
+        assertEquals("苏轼", dongpo.nameSimp)
+        assertEquals("蘇軾", dongpo.nameTrad)
+        assertEquals("北宋·南宋", li.dynastySpan)
+        assertEquals("南宋", li.primaryDynastyNameTrad)
+        assertEquals("song_south", li.primaryDynastyId)
         assertEquals(repo.listAuthors().sumOf { it.poemCount }, repo.browsePoems(PoemFilter()).rows().size)
         assertTrue(repo.listAuthors("unknown").isEmpty())
     }
@@ -92,7 +139,7 @@ class PoetryRepositoryTest {
     @Test
     fun categoryCountsAndCombinedFilters() = runBlocking {
         val forms = repo.listFormCategories().associate { it.formCategory to it.poemCount }
-        assertEquals(mapOf(FormCategory.SHI to 8, FormCategory.CI to 2, FormCategory.QU to 3), forms)
+        assertEquals(mapOf(FormCategory.SHI to 698, FormCategory.CI to 713, FormCategory.QU to 3), forms)
         val collections = repo.listCollections()
         val song = collections.single { it.nameSimp == "全宋词" }
         assertEquals("全宋詞", song.nameTrad)
@@ -111,7 +158,7 @@ class PoetryRepositoryTest {
         )) {
             assertTrue(repo.browsePoems(incompatible).rows().isEmpty())
         }
-        assertEquals(autumn, repo.browsePoems(PoemFilter(dynastyId = "tang", subgenre = "QIJUE")).rows().single().id)
+        assertEquals(autumn, repo.browsePoems(PoemFilter(dynastyId = "tang", subgenre = "QIJUE")).rows().single { it.titleSimp == "秋夕" }.id)
     }
 
     @Test
@@ -125,8 +172,8 @@ class PoetryRepositoryTest {
             val key = page.nextKey ?: break
             page = source.page(PagingSource.LoadParams.Append(key, 3, false))
         }
-        assertEquals(13, rows.size)
-        assertEquals(13, rows.map { it.id }.distinct().size)
+        assertEquals(1414, rows.size)
+        assertEquals(rows.size, rows.map { it.id }.distinct().size)
         assertEquals(rows.sortedWith(compareBy({ order.getValue(it.dynastyId) }, { it.id })), rows)
     }
 

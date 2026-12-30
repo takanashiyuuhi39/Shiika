@@ -13,6 +13,10 @@ object GuestAuthProvider : AuthProvider {
 }
 
 interface PoetryRepository {
+    /** Stable for the same seed and library. An empty library returns null. */
+    suspend fun featuredLine(seed: Long): FeaturedLineDetail?
+    suspend fun featuredLineCount(): Int
+
     fun search(keyword: String, scope: Scope = Scope.ALL): PagingSource<Int, Poem>
     suspend fun poem(id: String): Poem?
     suspend fun summariesByIds(ids: List<String>): List<PoemSummary>
@@ -33,6 +37,9 @@ interface PoetryRepository {
 class LocalPoetryRepository(private val databases: DatabaseFactory) : PoetryRepository {
     // Resolve once per operation. A prior DAO may belong to the now-inactive database.
     private val dao get() = databases.poetry().poems()
+
+    override suspend fun featuredLine(seed: Long) = dao.featuredLine(seed)
+    override suspend fun featuredLineCount() = dao.featuredLineCount()
 
     override fun search(keyword: String, scope: Scope) = dao.search(keyword, scope)
     override suspend fun poem(id: String) = dao.find(id)

@@ -1,0 +1,27 @@
+[
+  {
+    "pack_id": "shiika-sample",
+    "name": "拾叶精校样本",
+    "license": "Public Domain",
+    "license_doc_anchor": "shiika-sample",
+    "repo_or_url": "tools/etl/sample/poems.json",
+    "allow_public_domain_notes": false
+  },
+  {
+    "pack_id": "chinese-poetry",
+    "name": "中华古诗词数据库精选",
+    "license": "MIT",
+    "license_doc_anchor": "chinese-poetry",
+    "repo_or_url": "https://github.com/chinese-poetry/chinese-poetry",
+    "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+    "allow_public_domain_notes": false
+  },
+  {
+    "pack_id": "wikisource-modern",
+    "name": "维基文库近代诗选",
+    "license": "Public Domain",
+    "license_doc_anchor": "wikisource-modern",
+    "repo_or_url": "https://zh.wikisource.org/wiki/",
+    "allow_public_domain_notes": false
+  }
+]

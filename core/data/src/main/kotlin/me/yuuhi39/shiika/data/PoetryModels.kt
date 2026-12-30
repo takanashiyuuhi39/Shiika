@@ -23,6 +23,21 @@ data class PoemSummary(
     val firstLineTrad: String,
 )
 
+/** Resolved from the active static library, including the original poem's dynasty. */
+data class FeaturedLineDetail(
+    val id: String,
+    val poemId: String,
+    val authorId: String,
+    val textSimp: String,
+    val textTrad: String,
+    val titleSimp: String,
+    val titleTrad: String,
+    val authorNameSimp: String,
+    val authorNameTrad: String,
+    val dynastyNameSimp: String,
+    val dynastyNameTrad: String,
+)
+
 /** Non-null filters are combined with AND. A parent dynasty includes its immediate children. */
 data class PoemFilter(
     val dynastyId: String? = null,

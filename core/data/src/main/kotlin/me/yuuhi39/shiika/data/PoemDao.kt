@@ -75,6 +75,29 @@ private fun parseChenzi(json: String?): List<ChenziSpan> {
 
 @Dao
 internal abstract class PoemDao {
+    @Query("SELECT count(*) FROM featured_lines")
+    abstract suspend fun featuredLineCount(): Int
+
+    @Query("""
+        SELECT f.id, f.poem_id AS poemId, p.author_id AS authorId,
+               f.text_simp AS textSimp, f.text_trad AS textTrad,
+               p.title_simp AS titleSimp, p.title_trad AS titleTrad,
+               a.name_simp AS authorNameSimp, a.name_trad AS authorNameTrad,
+               d.name_simp AS dynastyNameSimp, d.name_trad AS dynastyNameTrad
+        FROM featured_lines f
+        JOIN poems p ON p.id = f.poem_id
+        JOIN authors a ON a.id = p.author_id
+        JOIN dynasties d ON d.id = p.dynasty_id
+        ORDER BY f.id LIMIT 1 OFFSET :offset
+    """)
+    protected abstract suspend fun featuredLineAt(offset: Long): FeaturedLineDetail?
+
+    suspend fun featuredLine(seed: Long): FeaturedLineDetail? {
+        // Both reads use this DAO's immutable database, even when the full pack changes.
+        val count = featuredLineCount().toLong()
+        return if (count == 0L) null else featuredLineAt(Math.floorMod(seed, count))
+    }
+
     @RawQuery(observedEntities = [Poem::class])
     protected abstract fun matches(query: RoomRawQuery): PagingSource<Int, Poem>
 
@@ -97,10 +120,14 @@ internal abstract class PoemDao {
     private fun searchQuery(select: String, keyword: String, scope: Scope): RoomRawQuery {
         val phrase = Unigram.phrase(keyword)
         if (phrase.isEmpty()) return RoomRawQuery("$select WHERE 0")
+        // Broad single-character queries favour works attested in multiple collections.
+        val priority = if (scope == Scope.ALL && ' ' !in phrase) {
+            "(SELECT count(*) FROM poem_collections pc WHERE pc.poem_id = p.id) DESC, "
+        } else ""
         return RoomRawQuery(
             """
             $select JOIN poem_fts ON poem_fts.poem_id = p.id
-            WHERE poem_fts MATCH ? ORDER BY poem_fts.rank, p.id
+            WHERE poem_fts MATCH ? ORDER BY ${priority}poem_fts.rank, p.id
             """.trimIndent(),
         ) { it.bindText(1, "${scope.column}\"$phrase\"") }
     }

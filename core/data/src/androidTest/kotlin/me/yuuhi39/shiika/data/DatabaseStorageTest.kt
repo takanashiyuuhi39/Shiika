@@ -35,14 +35,16 @@ class DatabaseStorageTest {
                 val repo: PoetryRepository = LocalPoetryRepository(factory)
                 val core = factory.poetry()
                 val original = repo.browsePoems(PoemFilter(dynastyId = "song")).rows()
-                assertEquals(2, original.size)
+                assertEquals(172, original.size)
+                val originalLine = checkNotNull(repo.featuredLine(0))
+                val originalCount = repo.featuredLineCount()
                 assertReadOnly(core)
                 context.assets.open("databases/poetry_core.db").use { input ->
                     temp.outputStream().use { input.copyTo(it) }
                 }
-                // In the bundled sample both poems are Northern Song. Change only this temporary
-                // copy to test a split across both children without reclassifying the source.
+                // Only the temporary full pack moves Li Qingzhao and removes the featured selection.
                 BundledSQLiteDriver().open(temp.absolutePath).use {
+                    it.execSQL("DELETE FROM featured_lines")
                     it.execSQL("""
                         UPDATE poems SET dynasty_id='song_south', notes='full-marker'
                         WHERE id='poem:song:li_qing_zhao:ru_meng_ling_zuo_ye'
@@ -54,18 +56,25 @@ class DatabaseStorageTest {
                 val active = factory.poetry()
                 assertSame(active, factory.poetry())
                 assertReadOnly(active)
-                assertEquals(listOf("song_north", "song_south"), split.map { it.dynastyId })
-                assertEquals(listOf("苏轼", "李清照"), split.map { it.authorNameSimp })
+                assertEquals(0, repo.featuredLineCount())
+                assertNull(repo.featuredLine(Long.MIN_VALUE))
+                assertEquals(original.map { it.id }.toSet(), split.map { it.id }.toSet())
                 val counts = repo.listDynasties().associate { it.id to it.poemCount }
-                assertEquals(2, counts["song"])
-                for (row in split) {
-                    assertEquals(1, counts[row.dynastyId])
-                    assertEquals(listOf(row), repo.browsePoems(PoemFilter(dynastyId = row.dynastyId)).rows())
+                assertEquals(172, counts["song"])
+                assertEquals(94, counts["song_north"])
+                assertEquals(78, counts["song_south"])
+                for (branch in listOf("song_north", "song_south")) {
+                    assertEquals(split.filter { it.dynastyId == branch },
+                        repo.browsePoems(PoemFilter(dynastyId = branch)).rows())
                 }
-                val li = split.last()
+                val li = split.single { it.authorNameSimp == "李清照" }
+                assertEquals("song_south", li.dynastyId)
+                assertEquals("song_north", split.single { it.authorNameSimp == "苏轼" }.dynastyId)
                 assertEquals(li, repo.searchSummaries("易安居士").rows().single())
                 assertEquals("full-marker", repo.poemDetail(li.id)?.poem?.notes)
                 assertTrue(full.delete())
+                assertEquals(originalCount, repo.featuredLineCount())
+                assertEquals(originalLine, repo.featuredLine(0))
                 assertNull(repo.poem(li.id)?.notes)
                 assertFalse(active.isOpen)
                 assertEquals(original, repo.browsePoems(PoemFilter(dynastyId = "song")).rows())

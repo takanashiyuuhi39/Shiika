@@ -1,4 +1,4 @@
-"""Build the offline Room v2 database and a CSV review queue from local JSON."""
+"""Build the curated Room v2 database, or use --input for a local JSON file or directory."""
 import argparse
 import csv
 import hashlib
@@ -11,6 +11,7 @@ from contextlib import closing
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from compliance import Audit, MAX_DEATH_YEAR, identifier, rejection
 from text_rules import (HERE, OVERRIDES, ROOT, SIMP, featured_lines, pair, parse_paragraph,
                         token_groups, tokens, utf16)
 
@@ -88,27 +89,11 @@ def catalog(db):
     return dynasties, tunes
 
 
-def rejection(row, modern, cutoff):
-    if modern:
-        death = str(row.get("death_year") or "")
-        if not death.isdecimal() or int(death) <= 0:
-            return "missing_death_year"
-        if int(death) > cutoff:
-            return "death_year_exceeded"
-        if not row.get("year") and int(death) > 1949:
-            return "unknown_work_year"
-    if row.get("year") and int(row["year"]) > 1949:
-        return "post_1949"
-    if not (row.get("author") or "").strip():
-        return "missing_author"
-    if not (row.get("title") or "").strip() or not row.get("paragraphs"):
-        return "missing_text"
-    return None
-
-
 class Corpus:
     def __init__(self, db, cutoff, report):
         self.db, self.cutoff, self.report = db, cutoff, report
+        self.audit = Audit()
+        self.deaths = {}
         self.registry = load(OVERRIDES / "id_registry.json")
         self.patch = load(OVERRIDES / "manual_patch.json")
         self.dynasties, self.tunes = catalog(db)
@@ -152,65 +137,80 @@ class Corpus:
         return names
 
     def add(self, raw):
-        source = str(raw.get("source_id") or raw.get("id") or
-                     stable("source", raw.get("dynasty"), raw.get("author"), raw.get("title")))
+        source = identifier(raw.get("source_id"))
         key = self.registry["poems"].get(source, stable("poem", source))
         row = {**raw, **self.patch["poems"].get(key, {})}
 
         def warn(reason, detail=""):
-            self.report.writerow([source, row.get("title"), row.get("author"), reason, detail])
+            self.report.writerow([source, row.get("title"), row.get("author"), reason, detail,
+                                  row.get("source_pack")])
+
+        def reject(reason, detail=""):
+            self.audit.reasons[reason] += 1
+            warn(reason, detail)
+
+        problem = self.audit.prepare(row)
+        if problem:
+            return reject(problem)
+        if source in self.registry["poems"] and row["source_pack"] != "shiika-sample":
+            return reject("reserved_source_id")
 
         dynasty = SIMP(row.get("dynasty") or "")
-        epoch = self.dynasties.get(dynasty)
+        epoch = self.dynasties.get(dynasty, dynasty if dynasty in self.dynasties.values() else None)
         genre = SIMP(row.get("genre") or "")
         form, subgenre = FORMS.get(genre, ("CI", "CI") if row.get("cipai") else ("SHI", "GUTI"))
-        form = row.get("form_category", form)
+        form = row.get("form_category", "MODERN" if genre == "MODERN" else form)
         modern = epoch == "modern_pre_1949" or form == "MODERN"
         problem = rejection(row, modern, self.cutoff)
         if problem:
-            warn(problem, row.get("death_year"))
-            return
+            return reject(problem, row.get("death_year"))
         if not epoch:
-            warn("unknown_dynasty", dynasty)
-            return
+            return reject("unknown_dynasty", dynasty)
         if key in self.poems:
-            warn("possible_duplicate", key)
-            return
+            return reject("duplicate_source_id", key)
         script = row.get("source_script", "SIMP")
+        author_key = (epoch, pair(row["author"].strip(), script)[0])
+        if modern and author_key in self.deaths and self.deaths[author_key] != str(row["death_year"]):
+            return reject("conflicting_death_year")
         title, title_trad = pair(row["title"].strip(), script)
         tune = None
         if form == "CI":
             name = SIMP(row.get("cipai") or title.split("·")[0])
             tune = self.tunes.get(name)
+            if not tune and row["source_pack"] == "chinese-poetry" and row.get("cipai"):
+                tune = self.tunes[name] = stable("cipai", name)
+                insert(self.db, "cipai_info", id=tune, canonical_name_simp=name,
+                       canonical_name_trad=pair(name, "SIMP")[1])
             if not tune:
                 warn("unmatched_cipai", name)
         if not isinstance(row["paragraphs"], list):
             raise ValueError(f"{source}: paragraphs must be an array")
         paragraphs, spans, variants = [], [], list(row.get("variants", []))
         candidates = []
-        notes = [row["notes"]] if row.get("notes") else []
         for index, text in enumerate(row["paragraphs"]):
             clean, fillers, readings, unknown = parse_paragraph(text.strip(), index, form == "QU")
             if unknown:
-                notes.extend(unknown)
+                if clean is None:
+                    return reject("malformed_brackets", text)
                 warn("unknown_brackets", " ".join(unknown))
             else:
                 candidates.append(clean)
-            paragraphs.append(clean)
+            paragraphs.append(clean.strip())
             spans.extend(fillers)
             variants.extend(readings)
         if not any(paragraphs):
-            warn("missing_text")
-            return
+            return reject("missing_text")
         content, trad = pair("\n".join(paragraphs), script)
         simple_lines = content.split("\n")
         if any(utf16(a) != utf16(b) for a, b in zip(simple_lines, trad.split("\n"))):
             raise ValueError(f"{source}: conversion changed UTF-16 offsets")
+        self.deaths.setdefault(author_key, str(row.get("death_year")))
         author_id = self.author(row, epoch, script)
         normalized = tokens(content).replace(" ", "")
         for old_id, other in self.previous[author_id]:
             similarity = SequenceMatcher(None, normalized, other, autojunk=False)
-            if similarity.real_quick_ratio() >= 0.9 and similarity.ratio() >= 0.9:
+            if (similarity.real_quick_ratio() >= 0.9 and similarity.quick_ratio() >= 0.9
+                    and similarity.ratio() >= 0.9):
                 warn("possible_duplicate", old_id)
         self.previous[author_id].append((key, normalized))
 
@@ -222,10 +222,11 @@ class Corpus:
                qupai_name=row.get("qupai_name"), year_hint=row.get("year_hint", row.get("year")),
                preface_simp=preface[0], preface_trad=preface[1], attribution_note=row.get("attribution_note"),
                source_script=script, chenzi_spans_json=json.dumps(spans) if spans else None,
-               content_simp=content, content_trad=trad, notes="\n".join(notes) or None,
+               content_simp=content, content_trad=trad, notes=row.get("notes"),
                translation=row.get("translation"), appreciation=row.get("appreciation"),
                is_featured=bool(lines))
         self.poems.add(key)
+        self.audit.accept(row, key, modern)
         for variant in variants:
             if variant["granularity"] == "INLINE":
                 paragraph = simple_lines[variant["paragraph_index"]].encode("utf-16-le")
@@ -252,43 +253,67 @@ class Corpus:
                 insert(self.db, "entity_redirects", **item)
 
 
-def build(source, output, max_death_year):
+def build(source, output, max_death_year=MAX_DEATH_YEAR):
     output.parent.mkdir(parents=True, exist_ok=True)
     report = output.with_name("anomalies_report.csv")
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         path = Path(tmp) / "core.db"
         with report.open("w", encoding="utf-8-sig", newline="") as out, closing(sqlite3.connect(path)) as db, db:
             writer = csv.writer(out)
-            writer.writerow(["source_id", "title", "author", "reason", "detail"])
+            writer.writerow(["source_id", "title", "author", "reason", "detail", "source_pack"])
             db.execute("PRAGMA foreign_keys = ON")
             create_schema(db)
             corpus = Corpus(db, max_death_year, writer)
-            rows = sorted(records(source), key=lambda r: json.dumps(r, sort_keys=True, ensure_ascii=False))
+            inputs = records(source) if isinstance(source, Path) else source
+            rows = sorted(inputs, key=lambda r: (
+                r.get("source_pack") != "shiika-sample", identifier(r.get("source_id")),
+                json.dumps(r, sort_keys=True, ensure_ascii=False)))
             for row in rows:
                 corpus.add(row)
+            corpus.audit.write(output.with_name("compliance_audit_summary.md"), max_death_year)
             corpus.redirects()
+            db.execute("INSERT INTO poem_fts(poem_fts) VALUES('optimize')")
             db.execute("INSERT INTO poem_fts(poem_fts) VALUES('integrity-check')")
             if not corpus.poems:
                 raise ValueError(f"No eligible poems. Existing asset preserved. See {report}")
             counts = {t: db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in
                       ("poems", "authors", "poem_collections", "poem_variants", "featured_lines", "poem_fts")}
+        with closing(sqlite3.connect(path)) as db:
+            db.execute("VACUUM")
         path.replace(output)
     print(" ".join(f"{k}={v}" for k, v in counts.items()), f"skipped={len(rows)-counts['poems']}")
     print(output, report, sep="\n")
     return report
 
 
-if __name__ == "__main__":
+def publish():
+    ASSET.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ASSET.parent) as tmp:
+        staged = Path(tmp) / ASSET.name
+        shutil.copyfile(OUTPUT, staged)
+        staged.replace(ASSET)
+    print(ASSET)
+
+
+def main(curated_rows):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, default=HERE / "sample")
+    parser.add_argument("--input", type=Path, help="Override curated sources, e.g. tools/etl/sample")
     parser.add_argument("--output", type=Path, help="Custom database path (does not publish to APK assets)")
-    parser.add_argument("--max-death-year", type=int, default=1975, help="Inclusive cutoff (default: %(default)s)")
+    parser.add_argument("--max-death-year", type=int, default=MAX_DEATH_YEAR, help="Inclusive cutoff, capped at %(default)s")
     args = parser.parse_args()
-    build(args.input, args.output or OUTPUT, args.max_death_year)
+    output = args.output or OUTPUT
+    source = args.input or list(curated_rows())
+    build(source, output, args.max_death_year)
     if not args.output:
-        ASSET.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=ASSET.parent) as tmp:
-            staged = Path(tmp) / ASSET.name
-            shutil.copyfile(OUTPUT, staged)
-            staged.replace(ASSET)
-        print(ASSET)
+        if not args.input:
+            with closing(sqlite3.connect(output)) as db:
+                count = db.execute("SELECT count(*) FROM poems").fetchone()[0]
+            if count != len(source) or not 1000 <= count <= 3000 or output.stat().st_size > 8_000_000:
+                raise ValueError("Curated package incomplete or outside APK budget. Existing asset preserved.")
+        publish()
+
+
+if __name__ == "__main__":
+    from import_curated_corpus import curated_rows
+
+    main(curated_rows)

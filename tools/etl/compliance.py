@@ -1,0 +1,121 @@
+"""Phase 3A admission rules and per-build audit (no schema changes)."""
+import json
+import re
+from collections import Counter, defaultdict
+
+from text_rules import OVERRIDES, ROOT
+
+MAX_DEATH_YEAR = 1955
+FIELDS = ("notes", "translation", "appreciation")
+
+
+def registered_packs():
+    packs = json.loads((OVERRIDES / "source_packs.json").read_text("utf-8"))
+    license_file = ROOT / "THIRD_PARTY_LICENSES.md"
+    if not license_file.is_file():
+        return {}
+    doc = license_file.read_text("utf-8").splitlines()
+    result = {}
+    for pack in packs:
+        if not all(pack.get(field) for field in ("pack_id", "name", "license", "license_doc_anchor", "repo_or_url")):
+            continue
+        key = pack["pack_id"]
+        anchor = '<a id="' + pack["license_doc_anchor"] + '"></a>'
+        rows = [line for line in doc if line.startswith("|") and anchor in line]
+        if len(rows) != 1:
+            continue
+        cells = rows[0].split("|")[1:-1]
+        if (len(cells) == 8 and f"{anchor}`{key}`" in cells[0]
+                and pack.get("commit", "") in cells[0]
+                and f"({pack['repo_or_url']})" in cells[3]
+                and re.search(r"(?<![A-Za-z])" + re.escape(pack["license"]) + r"(?![A-Za-z])", cells[4])):
+            if key in result:
+                raise ValueError(f"Duplicate source pack: {key}")
+            result[key] = pack
+    return result
+
+
+def identifier(value):
+    return value if isinstance(value, str) and value and not re.search(r"\s", value) else ""
+
+
+def rejection(row, modern, cutoff):
+    year = row.get("year")
+    if year is not None:
+        if not re.fullmatch(r"-?[0-9]{1,4}", str(year)) or not int(year):
+            return "invalid_work_year"
+        if int(year) > 1949:
+            return "post_1949"
+    if any(int(y) > 1949 for y in re.findall(r"[0-9]{4,}", str(row.get("year_hint", "")))):
+        return "post_1949"
+    if modern:
+        death = row.get("death_year")
+        if not re.fullmatch(r"[1-9][0-9]{0,3}", str(death)):
+            return "missing_death_year"
+        if int(death) > min(MAX_DEATH_YEAR, cutoff):
+            return "death_year_exceeded"
+        if year is None and int(death) > 1949:
+            return "unknown_work_year"
+        if year is not None and int(year) > int(death):
+            return "posthumous_work_year"
+    if not (row.get("author") or "").strip():
+        return "missing_author"
+    if not (row.get("title") or "").strip() or not row.get("paragraphs"):
+        return "missing_text"
+
+
+class Audit:
+    def __init__(self):
+        self.packs = registered_packs()
+        self.totals = defaultdict(Counter)
+        self.reasons = Counter()
+        self.stripped = Counter()
+        self.modern = []
+
+    def prepare(self, row):
+        pack = identifier(row.get("source_pack"))
+        self.totals[pack]["input"] += 1
+        policy = self.packs.get(pack)
+        if not policy or policy.get("allow_public_domain_notes") is not True:
+            for field in FIELDS:
+                if row.get(field):
+                    self.stripped[field] += 1
+                row[field] = None
+        if not pack:
+            return "missing_source_pack"
+        if not policy:
+            return "unregistered_source_pack"
+        if not identifier(row.get("source_id")):
+            return "missing_source_id"
+
+    def accept(self, row, key, modern):
+        pack = row["source_pack"]
+        self.totals[pack]["accepted"] += 1
+        if modern:
+            self.modern.append((key, row["title"], row["author"], row["death_year"], pack, row["source_id"]))
+
+    def write(self, path, cutoff):
+        def table(header, rows):
+            def line(values):
+                return "| " + " | ".join(str(v).replace("|", r"\|").replace("\n", " ") for v in values) + " |"
+            return [line(header), line(["---"] * len(header)), *map(line, rows), ""]
+
+        total = sum(c["input"] for c in self.totals.values())
+        accepted = sum(c["accepted"] for c in self.totals.values())
+        assert total == accepted + sum(self.reasons.values())
+        lines = [
+            "# 拾叶语料合规审计", "",
+            f"总输入 {total}，入库 {accepted}，拒收 {total - accepted}。近代诗 {len(self.modern)} 首。",
+            f"作者卒年上限 {min(cutoff, MAX_DEATH_YEAR)}，创作年上限 1949。", "",
+            "## 按来源统计", "",
+            *table(["source_pack", "输入", "入库", "拒收"],
+                   ((k or "（缺失）", c["input"], c["accepted"], c["input"] - c["accepted"])
+                    for k, c in sorted(self.totals.items()))),
+            "## 拒收原因（每条记首个原因）", "",
+            *table(["原因", "条数"], sorted(self.reasons.items()) or [("无", 0)]),
+            "## 默认剥离（按输入非空字段计）", "",
+            *table(FIELDS, [[self.stripped[k] for k in FIELDS]]),
+            "## 入库近代诗逐首核验", "",
+            *table(["poem_id", "诗题", "作者", "death_year", "source_pack", "source_id"], sorted(self.modern)),
+        ]
+        path.write_text("\n".join(lines), encoding="utf-8")

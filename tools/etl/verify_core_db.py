@@ -1,4 +1,4 @@
-"""Validate the Phase 0.5 fixture plus isolated negative and reproducibility cases."""
+"""Validate the packaged curated database, including all legacy fixtures and a pinned rebuild."""
 import argparse
 import csv
 import io
@@ -8,7 +8,8 @@ import tempfile
 from contextlib import closing, redirect_stdout
 from pathlib import Path
 
-from build_core_db import ASSET, SCHEMA, build, load, records
+from build_core_db import ASSET, SCHEMA, build, load
+from import_curated_corpus import curated_rows
 from text_rules import HERE, OVERRIDES, pair, parse_paragraph, tokens
 
 AUTUMN = "poem:tang:du_mu:qiu_xi"
@@ -44,13 +45,18 @@ def verify_schema(db):
 
     registry = load(OVERRIDES / "id_registry.json")
     poem_ids = {p[0] for p in db.execute("SELECT id FROM poems")}
-    check(poem_ids == set(registry["poems"].values()), "sample IDs")
+    check(poem_ids >= set(registry["poems"].values()), "sample IDs")
+    check(1000 <= len(poem_ids) <= 3000, "poem budget")
+    check({a[0] for a in db.execute("SELECT id FROM authors")} >= set(registry["authors"].values()),
+          "author IDs")
+    check(db.execute("SELECT count(*) FROM poem_fts").fetchone() == (len(poem_ids),), "FTS cardinality")
     check({p[0] for p in db.execute("SELECT poem_id FROM poem_fts")} == poem_ids, "FTS IDs")
     check(set(db.execute("SELECT * FROM entity_redirects")) ==
           {(r["old_id"], r["new_id"], r["entity_type"]) for r in registry["redirects"]}, "redirects")
     check(db.execute("SELECT dynasty_span,wiki_title FROM authors WHERE name_simp='李清照'").fetchone()
           == ("北宋·南宋", "李清照"), "author patch")
-    check(db.execute("SELECT count(*) FROM authors WHERE name_simp='佚名'").fetchone() == (2,), "anonymous")
+    check(set(db.execute("SELECT primary_dynasty_id FROM authors WHERE name_simp='佚名'"))
+          == {("pre_qin",), ("han",), ("tang",)}, "anonymous")
     check(db.execute("SELECT count(*) FROM poem_collections WHERE poem_id=?", (AUTUMN,)).fetchone()
           == (2,), "cross-collection")
     check(db.execute("""SELECT count(*) FROM cipai_aliases a JOIN cipai_patterns p USING(cipai_id)
@@ -74,13 +80,15 @@ def verify_fts(db):
     ]
     for scope, text, expected in cases:
         result = hits(text, scope)
-        check(result == expected, (text, result))
-        print(f"PASS {scope} {text} -> {next(iter(result))}")
+        check(expected <= result if text == "夕" else result == expected, (text, result))
+        print(f"PASS {scope} {text} -> {next(iter(expected))}")
     for scope, keyword in [("TITLE_ONLY", "天阶"), ("CONTENT_ONLY", "秋夕"),
                            ("COLLECTION", "子瞻"), ("COLLECTION", "樂府全宋")]:
         check(not hits(keyword, scope), f"scope leak: {keyword}")
     check(len(hits("全宋词", "COLLECTION")) == 2, "collection count")
     check(MOON in hits("月", "ALL"), "single character")
+    check(len(hits("詩經", "COLLECTION")) == 305, "Shi Jing")
+    check(hits("床前明月光", "CONTENT_ONLY") == hits("靜夜思", "TITLE_ONLY") != set(), "curated Tang")
     check(db.execute("SELECT title_tokens FROM poem_fts WHERE poem_id=?", (TOWER,)).fetchone()
           == ("登 鹳 雀 楼",), "simplified unigram storage")
 
@@ -116,7 +124,7 @@ def verify_text(db):
     lines = db.execute("""SELECT f.rowid,f.text_simp,p.content_simp,f.author_name=a.name_simp,
                          f.title=p.title_simp FROM featured_lines f JOIN poems p ON p.id=f.poem_id
                          JOIN authors a ON a.id=p.author_id ORDER BY f.rowid""").fetchall()
-    check(lines and all(i == key and line in poem and "丙辰" not in line and author and title
+    check(len(lines) >= 1000 and all(i == key and line in poem and "丙辰" not in line and author and title
                         for i, (key, line, poem, author, title) in enumerate(lines, 1)), "featured lines")
     check(pair("白发干戈诗云皇后松风余亦钟山千里", "SIMP")[1] == "白髮干戈詩云皇后松風余亦鍾山千里", "dictionary")
     check(pair("夢裡", "TRAD") == ("梦里", "夢裡"), "preserve traditional source")
@@ -125,29 +133,53 @@ def verify_text(db):
     print(f"PASS UTF-16, INLINE / NOTE_ONLY, chenzi, OpenCC overrides, {len(lines)} body-only lines")
 
 
+def verify_compliance(db):
+    check(not db.execute("""SELECT 1 FROM poems WHERE notes IS NOT NULL OR translation IS NOT NULL
+                          OR appreciation IS NOT NULL OR content_simp GLOB '*[()（）]*'""").fetchone(),
+          "editorial material")
+    modern = db.execute("""SELECT a.name_simp,a.death_year,count(*) FROM poems p JOIN authors a ON p.author_id=a.id
+                           WHERE dynasty_id='modern_pre_1949' OR form_category='MODERN' GROUP BY 1,2""").fetchall()
+    check(set(modern) == {("鲁迅", 1936, 1), ("秋瑾", 1907, 1), ("谭嗣同", 1898, 36), ("黄遵宪", 1905, 12)},
+          "reviewed authors")
+    check(not db.execute("""SELECT 1 FROM poems WHERE CAST(year_hint AS INTEGER)>1949""").fetchone(), "work year")
+    check(not db.execute("""SELECT 1 FROM featured_lines f JOIN poems p ON f.poem_id=p.id
+                          WHERE instr(p.content_trad,f.text_trad)=0 OR f.text_simp GLOB '*[()（）□�]*'""").fetchone(),
+          "traditional excerpts")
+    print("PASS R7: no third-party notes, translations or appreciations, 50 reviewed modern poems")
+
+
 def verify_pipeline(tmp, asset):
     source, target = tmp / "fixtures.json", tmp / "test.db"
-    rows = list(records(HERE / "sample"))
+    rows = list(curated_rows())
     source.write_text(json.dumps(rows[::-1]), encoding="utf-8")
     with redirect_stdout(io.StringIO()):
-        report = build(source, target, 1975)
-    check(report.is_file() and len(report.read_text(encoding="utf-8-sig").splitlines()) == 1, "clean report")
+        report = build(source, target)
+    with report.open(encoding="utf-8-sig") as stream:
+        check(all(row["reason"] == "unknown_brackets" for row in csv.DictReader(stream)), "unexpected anomaly")
+    summary = (tmp / "compliance_audit_summary.md").read_text("utf-8")
+    check(f"总输入 {len(rows)}，入库 {len(rows)}，拒收 0。近代诗 50 首" in summary, "audit totals")
+    for row in rows:
+        if row["dynasty"] == "近代":
+            check(f'| {row["death_year"]} | {row["source_pack"]} | {row["source_id"]} |' in summary, "audit row")
+    check(asset.stat().st_size <= 8_000_000, "APK asset budget")
     check(asset.read_bytes() == target.read_bytes(), "non-deterministic or stale asset")
-    print("PASS identical rebuild with reversed input and empty anomalies CSV")
+    with closing(sqlite3.connect(target)) as db:
+        db.execute("INSERT INTO poem_fts(poem_fts) VALUES('integrity-check')")
+    print("PASS byte-identical reversed rebuild, FTS5 integrity-check and audit rows")
 
-    base = dict(author="佚名", dynasty="汉", genre="乐府", title="样例", paragraphs=["一二三四五，六七八九十。"])
+    base = dict(source_pack="shiika-sample", author="佚名", dynasty="汉", genre="乐府", title="样例", paragraphs=["一二三四五，六七八九十。"])
     modern = dict(base, dynasty="近代", year=1949)
     bad = [
-        dict(base, author=""), dict(modern), dict(modern, death_year=1976),
-        dict(modern, year=1950, death_year=1975), dict(base, genre="词", cipai="无此调"),
+        dict(base, author=""), dict(modern), dict(modern, death_year=1956),
+        dict(modern, year=1950, death_year=1955), dict(base, genre="词", cipai="无此调"),
         dict(base, title="复本", paragraphs=["一二三四五，六七八九十。（待核版本）"]),
-        dict(modern, title="边界", death_year=1975),
+        dict(modern, title="边界", death_year=1955),
     ]
     for i, row in enumerate(bad):
         row["source_id"] = f"test:{i}"
     source.write_text(json.dumps(bad), encoding="utf-8")
     with redirect_stdout(io.StringIO()):
-        report = build(source, target, 1975)
+        report = build(source, target)
     with report.open(encoding="utf-8-sig") as stream:
         reasons = {row["reason"] for row in csv.DictReader(stream)}
     check(reasons == {"missing_author", "missing_death_year", "death_year_exceeded", "post_1949",
@@ -155,9 +187,9 @@ def verify_pipeline(tmp, asset):
     with closing(sqlite3.connect(target)) as db:
         check(db.execute("SELECT count(*) FROM poems").fetchone() == (3,), "eligibility")
         check(db.execute("SELECT notes FROM poems WHERE title_simp='复本'").fetchone()
-              == ("（待核版本）",), "original notes")
+              == (None,), "bracket residue leaked into notes")
     with redirect_stdout(io.StringIO()):
-        build(source, target, 1974)
+        build(source, target, 1954)
     with closing(sqlite3.connect(target)) as db:
         check(db.execute("SELECT count(*) FROM poems").fetchone() == (2,), "custom cutoff")
     print("PASS cutoff and anomalies_report.csv:", ", ".join(sorted(reasons)))
@@ -171,5 +203,6 @@ if __name__ == "__main__":
         verify_schema(connection)
         verify_fts(connection)
         verify_text(connection)
+        verify_compliance(connection)
     with tempfile.TemporaryDirectory() as directory:
         verify_pipeline(Path(directory), args.database)
