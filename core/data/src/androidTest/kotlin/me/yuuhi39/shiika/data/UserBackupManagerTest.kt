@@ -3,6 +3,8 @@ package me.yuuhi39.shiika.data
 import androidx.room.useWriterConnection
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.UUID
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -46,6 +48,73 @@ class UserBackupManagerTest {
     }
 
     private fun JSONObject.row(key: String) = getJSONArray(key).getJSONObject(0)
+
+    @Test fun defaultsAreTransactionalOwnerScopedAndStableAcrossRestore() = runBlocking {
+        try {
+            val poem = repo.defaultFolderId(BookmarkType.POEM)
+            val author = repo.defaultFolderId(BookmarkType.AUTHOR)
+            assertEquals("default_folder_poem", poem)
+            assertEquals("default_folder_author", author)
+            assertTrue(isDefaultFolderId(poem) && isDefaultFolderId(author))
+            assertFalse(isDefaultFolderId(folder.id))
+            val quick = List(12) { async { repo.quickBookmarkToDefault(BookmarkType.POEM, "诗") } }.awaitAll()
+            assertEquals(poem, quick.distinct().single().id)
+            assertEquals(author, repo.quickBookmarkToDefault(BookmarkType.AUTHOR, "诗").id)
+            val before = backups.exportJson(100)
+            repo.ensureDefaultFolders()
+            for (id in listOf(poem, author)) assertFalse(repo.deleteFolder(id))
+            assertEquals(before, backups.exportJson(100))
+            val rows = repo.observeFolders().first()
+            assertEquals(listOf(-100, -99), rows.map { it.folder.sortOrder })
+            assertEquals(listOf(FolderType.POEM, FolderType.AUTHOR), rows.map { it.folder.targetType })
+            assertTrue(rows.all { it.itemCount == 1 && it.folder.name == "默认收藏夹" })
+            val other = LocalUserLibraryRepository(db, GuestAuthProvider)
+            assertTrue(runCatching { other.ensureDefaultFolders() }.isFailure)
+            assertNull(other.folder(poem))
+            clearOwner()
+            assertEquals(4, backups.importJson(before).inserted)
+            assertEquals(4, backups.importJson(before).skipped)
+            val stale = JSONObject(before)
+            val parent = stale.row("folders")
+            parent.put("updatedAt", parent.getLong("updatedAt") + 1).put("deletedAt", 8)
+            assertEquals(4, backups.importJson(stale.toString()).skipped)
+            parent.put("targetType", "MIXED")
+            assertTrue(runCatching { backups.importJson(stale.toString()) }.isFailure)
+            repo.quickBookmarkToDefault(BookmarkType.POEM, "诗")
+            assertEquals(before, backups.exportJson(100))
+            val first = repo.observeBookmarksInFolder(poem).first().single()
+            assertTrue(repo.deleteBookmark(first.id))
+            repo.quickBookmarkToDefault(BookmarkType.POEM, "诗")
+            assertNotEquals(first.id, repo.observeBookmarksInFolder(poem).first().single().id)
+        } finally {
+            clearOwner()
+        }
+    }
+
+    @Test fun restoringDefaultDoesNotResurrectHistoricalOrphans() = runBlocking {
+        try {
+            val id = DEFAULT_POEM_FOLDER_ID
+            val original = Folder(id, sync, "默认收藏夹", FolderType.POEM, -100)
+            repo.add(original)
+            repo.add(bookmark.copy(folderId = id))
+            db.user.useWriterConnection { connection ->
+                connection.usePrepared("UPDATE folders SET deleted_at=8, updated_at=8 WHERE id=?") {
+                    it.bindText(1, id)
+                    it.step()
+                }
+            }
+            repo.ensureDefaultFolders()
+            val restored = checkNotNull(repo.folder(id))
+            assertEquals(original.sync.createdAt, restored.sync.createdAt)
+            assertTrue(restored.sync.updatedAt > 8)
+            assertEquals(SyncStatus.DIRTY, restored.sync.syncStatus)
+            assertNull(repo.bookmark(bookmark.id))
+            assertNotNull(db.user.backup().snapshot(auth.userId).bookmarks.single().sync.deletedAt)
+            assertEquals(2, repo.observeFolders().first().size)
+        } finally {
+            clearOwner()
+        }
+    }
 
     @Test fun creationCrudFiltersOwnersAndRejectsStaleSaves() = runBlocking {
         val essay = Creation(sync = sync, kind = CreationKind.ESSAY, title = "春", content = "初稿")

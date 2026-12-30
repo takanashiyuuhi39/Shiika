@@ -8,7 +8,7 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from compliance import registered_packs
+from compliance import dictionary_packs
 
 OUTPUT = Path(__file__).resolve().parents[2] / "app/src/main/assets/databases/dict_seed.db"
 
@@ -113,7 +113,7 @@ def expand(db, meta):
     singles = len(KANGXI)
     with closing(sqlite3.connect(full.as_uri() + "?mode=ro", uri=True)) as source:
         source_meta = dict(source.execute("SELECT key,value FROM dict_meta"))
-        packs = registered_packs(Path(__file__).with_name("source_packs.json"))
+        packs = dictionary_packs()
         if not packs or json.loads(source_meta["sources"]) != packs:
             raise ValueError("Full dictionary sources differ from R7 registry")
         meta["sources"] = json.dumps({k: packs[k] for k in ("moe-revised", "kangxi")},

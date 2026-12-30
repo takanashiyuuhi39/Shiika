@@ -8,6 +8,7 @@
     {"id":"song_north","name":"北宋","parent_id":"song","start_year":960,"end_year":1127},
     {"id":"song_south","name":"南宋","parent_id":"song","start_year":1127,"end_year":1279},
     {"id":"yuan","name":"元","start_year":1271,"end_year":1368},
+    {"id":"qing","name":"清","start_year":1644,"end_year":1912},
     {"id":"modern_pre_1949","name":"近代","end_year":1949}
   ],
   "cipai": [

@@ -36,6 +36,44 @@ class PoetryRepositoryTest {
     @After
     fun close() = factory.close()
 
+    @Test fun publicDomainPrefacesAreOrderedAndSeparateFromPoemBodies() = runBlocking {
+        val id = "poem:pre_qin:anonymous:tao_yao"
+        val rows = repo.commentaries(id)
+        assertEquals(listOf(CommentaryKind.TITLE_NOTE, CommentaryKind.COMMENTARY), rows.map { it.kind })
+        assertEquals(listOf(0, 1), rows.map { it.sortOrder })
+        assertTrue(rows.all { it.poemId == id && it.sourceWork == "毛诗序" && it.sourceAuthor == null })
+        assertTrue(rows.last().contentTrad.contains("鰥民"))
+        assertTrue(rows.last().contentSimp.contains("鳏民"))
+        val detail = checkNotNull(repo.poemDetail(id))
+        assertEquals(rows, detail.commentaries)
+        assertFalse(detail.poem.contentSimp.contains("鳏民"))
+        assertTrue(repo.commentaries("missing").isEmpty())
+        assertTrue(repo.commentaries(autumn).isEmpty())
+    }
+
+    @Test fun annotatedEditionAndLiteraryCriticismFollowResolvedPoemIds() = runBlocking {
+        val detail = checkNotNull(repo.poemDetail(moon))
+        val (preface, criticism) = detail.commentaries
+        assertEquals(2, detail.commentaries.size)
+        assertEquals(CommentaryKind.TITLE_NOTE, preface.kind)
+        assertEquals("东坡词", preface.sourceWork)
+        assertEquals("宋·苏轼", preface.sourceAuthor)
+        assertEquals(detail.poem.prefaceSimp, preface.contentSimp)
+        assertEquals(detail.poem.prefaceTrad, preface.contentTrad)
+        assertEquals(CommentaryKind.COMMENTARY, criticism.kind)
+        assertEquals("词苑丛谈", criticism.sourceWork)
+        assertEquals("清·徐釚", criticism.sourceAuthor)
+        assertTrue(criticism.contentSimp.endsWith("快语也"))
+        val tower = repo.commentaries("poem:tang:wang_zhi_huan:deng_guan_que_lou").single()
+        assertEquals("御定全唐诗", tower.sourceWork)
+        assertEquals("一作朱斌詩", tower.contentTrad)
+        val spring = repo.searchSummaries("春怨", Scope.TITLE_ONLY).rows().filter { it.titleSimp == "春怨" }
+        for (author in listOf("金昌绪", "刘方平")) {
+            val poem = spring.single { it.authorNameSimp == author }
+            assertEquals(author == "金昌绪", repo.commentaries(poem.id).any { it.sourceWork == "贵耳集" })
+        }
+    }
+
     @Test
     fun summaryProjectionAndAllScopes() = runBlocking {
         suspend fun hits(text: String, scope: Scope = Scope.ALL) = repo.searchSummaries(text, scope).rows()

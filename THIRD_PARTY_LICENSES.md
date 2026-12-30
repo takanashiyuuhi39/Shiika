@@ -1,6 +1,6 @@
 # 拾叶 / Shiika 第三方内容与授权登记
 
-诗词语料登记与 `tools/etl/overrides/source_packs.json` 对应，辞典登记与 `tools/etl/source_packs.json` 对应。本记录覆盖 v1.0 内置资源、发布依赖与 v1.1 离线辞典。后续扩展包须单独核对来源与许可。作者逝年筛选只用于初筛。
+精选诗词登记与 `tools/etl/overrides/source_packs.json` 对应，辞典、古籍评注和全量诗词登记与 [来源锁](tools/etl/source_packs.json) 对应。本记录覆盖 v1.0 内置资源、发布依赖、v1.1 离线辞典与 v1.2 诗词扩展包。作者逝年筛选只用于初筛。
 
 ## 已使用的组件
 
@@ -79,6 +79,27 @@
 - [谭嗣同（1898 年卒）](https://zh.wikisource.org/wiki/Author:譚嗣同)《莽蒼蒼齋詩》[卷一](https://zh.wikisource.org/w/index.php?oldid=12797431)及[补遗](https://zh.wikisource.org/w/index.php?oldid=12797433)，按小标题定位。
 - [黄遵宪（1905 年卒）](https://zh.wikisource.org/wiki/Author:黃遵憲)《日本雜事詩》[卷一](https://zh.wikisource.org/w/index.php?oldid=2544907)，按本版卷内正文序号定位，卷首自序署光绪十六年（1890）。
 - 未确知写作年的作品以作者卒年限定最晚写作时间，不把上界写为创作年。1955 年为本项目筛选上限，未逐一判断所有司法辖区及后世版本的权利。
+
+## v1.2 古籍评注与全量诗词
+
+| 来源包与提交 | 内容 | 作者或整理者 | 来源 | 许可 | 收录范围 | 随附说明 | 校验 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="mao-shi"></a>`mao-shi` 毛詩 9d36bf3a055b7aba01597f0c0581838ef56dc497 | 毛诗序 | 古籍，撰者未定 | [漢籍リポジトリ KR1c0001](https://github.com/kanripo/KR1c0001) | Public Domain | 依毛诗篇次核对 305 篇，首句作题注，余文作评注，保留原字，另生成简体 | [摘录](tools/etl/raw/mao_prefaces.json)，仅取古籍原文，排除页码与电子标记 | 压缩包和规范化摘录分别校验 SHA-256 |
+| <a id="chinese-poetry-full"></a>`chinese-poetry-full` 中华古诗词数据库 b8594f81a89752241442f2ce267d6f66f96704ee | 诗经、楚辞、曹操诗集、唐诗、花间集、南唐二主词、宋诗、宋词、元曲、纳兰性德诗集 | JackeyGao 及贡献者 | [仓库](https://github.com/chinese-poetry/chinese-poetry) | MIT | 古典作品题名、作者、词曲牌和原文，排除现代注译、赏析、作者小传及其他附加字段 | 下列 MIT 全文随应用分发，扩展库内另存一份 | 压缩包 SHA-256 见来源锁 |
+| <a id="kr4h0140"></a>`kr4h0140` 御定全唐诗 e67bcf49442d25db4e25b2087ce1e37a74545308 | 古籍原文 | 清·彭定求等编 | [Kanripo KR4h0140](https://github.com/kanripo/KR4h0140) | Public Domain | 文渊阁四库全书本，诗题夹注 | 仅录原文，繁转简，排除电子标记 | 见来源锁 |
+| <a id="kr4j0005"></a>`kr4j0005` 东坡词 f08a2c9e20ca90ea7f84330a912249823eaaac54 | 古籍原文 | 宋·苏轼 | [Kanripo KR4j0005](https://github.com/kanripo/KR4j0005) | Public Domain | 文渊阁四库全书本，词题及小序 | 仅录原文，繁转简，排除电子标记 | 见来源锁 |
+| <a id="kr4j0027"></a>`kr4j0027` 漱玉词 c43052034c1f0c0a1b757b8bea5775d7333f654d | 古籍原文 | 宋·李清照 | [Kanripo KR4j0027](https://github.com/kanripo/KR4j0027) | Public Domain | 文渊阁四库全书本，词题 | 仅录原文，繁转简，排除电子标记 | 见来源锁 |
+| <a id="kr4j0040"></a>`kr4j0040` 稼轩词 0acd2865543ad0d224eda9c546026608152bea9f | 古籍原文 | 宋·辛弃疾 | [Kanripo KR4j0040](https://github.com/kanripo/KR4j0040) | Public Domain | 文渊阁四库全书本，词题及小序 | 仅录原文，繁转简，排除电子标记 | 见来源锁 |
+| <a id="kr4j0047"></a>`kr4j0047` 白石道人歌曲 ebbf6f3815846880e24fd3052ffc3e5c0640eab3 | 古籍原文 | 宋·姜夔 | [Kanripo KR4j0047](https://github.com/kanripo/KR4j0047) | Public Domain | 文渊阁四库全书本，题记及小序 | 仅录原文，繁转简，排除电子标记 | 见来源锁 |
+| <a id="kr4i0062"></a>`kr4i0062` 宋诗纪事 d9a2f955899f0125bf6d79a7b72625f8ad5db05c | 古籍原文 | 清·厉鹗编 | [Kanripo KR4i0062](https://github.com/kanripo/KR4i0062) | Public Domain | 文渊阁四库全书本，诗后纪事 | 仅录原文，繁转简，排除电子标记 | 见来源锁 |
+| <a id="kr3j0128"></a>`kr3j0128` 贵耳集 647f6ecb7458c0f46177aa3731a4368e7e8326f3 | 古籍原文 | 宋·张端义 | [Kanripo KR3j0128](https://github.com/kanripo/KR3j0128) | Public Domain | 卷一论诗、词节选 | 仅录原文，繁转简，排除电子标记 | 见来源锁 |
+| <a id="kr4i0005"></a>`kr4i0005` 本事诗 967ff3cb5fa935a2f3c460d23e719514fec14139 | 古籍原文 | 唐·孟棨 | [Kanripo KR4i0005](https://github.com/kanripo/KR4i0005) | Public Domain | 卷一节选 | 仅录原文，繁转简，排除电子标记 | 见来源锁 |
+| <a id="kr4i0006"></a>`kr4i0006` 六一诗话 284dd660f00dcb16fbaad4622fe22764ef304e88 | 古籍原文 | 宋·欧阳修 | [Kanripo KR4i0006](https://github.com/kanripo/KR4i0006) | Public Domain | 卷一节选 | 仅录原文，繁转简，排除电子标记 | 见来源锁 |
+| <a id="kr4i0025"></a>`kr4i0025` 唐诗纪事 59c9a8c0bee4ee0f73f35e2452995421c2093ff9 | 古籍原文 | 宋·计有功 | [Kanripo KR4i0025](https://github.com/kanripo/KR4i0025) | Public Domain | 四部丛刊本，卷十六、十八、二十节选 | 仅录原文，繁转简，排除电子标记 | 见来源锁 |
+| <a id="kr4i0035"></a>`kr4i0035` 沧浪诗话 0b034d1a6084c656430862d848849f08903cb8ea | 古籍原文 | 宋·严羽 | [Kanripo KR4i0035](https://github.com/kanripo/KR4i0035) | Public Domain | 卷一节选 | 仅录原文，繁转简，排除电子标记 | 见来源锁 |
+| <a id="kr4j0085"></a>`kr4j0085` 词苑丛谈 a9e11207e13ba3d667a942e25decdaea7c20f049 | 古籍原文 | 清·徐釚 | [Kanripo KR4j0085](https://github.com/kanripo/KR4j0085) | Public Domain | 卷三、四、七节选 | 仅录原文，繁转简，排除电子标记 | 见来源锁 |
+
+古籍署名表示所据文献的撰者或编者。题下夹注可能出自编校者，诗话中的引文可能有异文。摘录保留底本字形和原有断句，不采用现代标点整理本、译注或鉴赏辞典。
 
 ## 中华古诗词数据库许可
 

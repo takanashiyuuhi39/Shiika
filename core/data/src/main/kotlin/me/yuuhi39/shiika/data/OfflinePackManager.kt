@@ -37,8 +37,9 @@ internal class PackStorage(private val databases: DatabaseFactory) {
     private val dir = databases.app.filesDir
     private fun inspect() = PackType.entries.associateWith { type ->
         val file = File(dir, type.fileName)
-        if (file.isFile) PackState(type.fileName, file.length(), true)
-        else PackState(type.builtIn, 0, false)
+        if (file.isFile && (type != PackType.POETRY_FULL || file.hasCurrentPoetryVersion())) {
+            PackState(type.fileName, file.length(), true)
+        } else PackState(type.builtIn, 0, false)
     }
 
     private val states = MutableStateFlow(inspect())
@@ -151,12 +152,22 @@ private fun validDatabase(file: File, type: PackType): Boolean = try {
         when (type) {
             PackType.POETRY_FULL -> {
                 // A read-only Room connection cannot create its own identity table.
-                if (version != 2 || !tables.containsAll(listOf(
+                if (version != POETRY_VERSION || !tables.containsAll(listOf(
                         "poems", "authors", "poem_fts", "featured_lines", "dynasties", "cipai_info",
-                        "collections", "poem_collections", "poem_variants", "author_aliases",
+                        "collections", "poem_collections", "poem_variants", "poem_commentaries", "author_aliases",
                         "cipai_aliases", "cipai_patterns", "entity_redirects", "room_master_table",
                     ))) return false
                 // A stale identity row alone would not reveal a damaged projection.
+                db.prepare("""
+                    SELECT id, poem_id, kind, source_work, source_author, content_simp, content_trad, sort_order
+                    FROM poem_commentaries LIMIT 0
+                """).close()
+                if (db.scalar("""
+                    SELECT 1 FROM poem_commentaries c LEFT JOIN poems p ON p.id=c.poem_id
+                    WHERE p.id IS NULL OR c.kind NOT IN ('TITLE_NOTE','COMMENTARY')
+                       OR trim(c.source_work)='' OR trim(c.content_simp)='' OR trim(c.content_trad)=''
+                    LIMIT 1
+                """) != null) return false
                 db.prepare("""
                     SELECT p.id, p.author_id, p.title_simp, p.title_trad, p.content_simp,
                            p.content_trad, p.dynasty_id, p.form_category, a.name_simp,
@@ -169,7 +180,7 @@ private fun validDatabase(file: File, type: PackType): Boolean = try {
                     FROM poem_fts WHERE poem_fts MATCH '月' ORDER BY rank LIMIT 0
                 """).close()
                 db.scalar("SELECT identity_hash FROM room_master_table WHERE id=42") ==
-                    "2ff14d4cb4699a6d9e4b28207c8fd23d"
+                    "e52ab895f9169e3aca1751bbe2d55470"
             }
             PackType.DICTIONARY -> {
                 if (version < 0 || !tables.containsAll(listOf("moedict_entries", "kangxi_entries"))) return false

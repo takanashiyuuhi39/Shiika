@@ -201,6 +201,11 @@ class OfflinePackManagerTest {
         assertEquals(PackOperationResult.HashMismatch,
             manager.importPack(poetry, corrupt.inputStream(), "0".repeat(64)))
         assertEquals(PackOperationResult.InvalidDatabase, install("DROP TABLE featured_lines"))
+        assertEquals(PackOperationResult.InvalidDatabase, install("PRAGMA user_version = 2"))
+        assertEquals(PackOperationResult.InvalidDatabase, install("DROP TABLE poem_commentaries"))
+        assertEquals(PackOperationResult.InvalidDatabase, install("UPDATE poem_commentaries SET kind='OTHER'"))
+        assertEquals(PackOperationResult.InvalidDatabase, install("UPDATE poem_commentaries SET source_work=''"))
+        assertEquals(PackOperationResult.InvalidDatabase, install("ALTER TABLE poem_commentaries RENAME COLUMN kind TO x"))
         assertEquals(PackOperationResult.InvalidDatabase, install("PRAGMA user_version = 1"))
         assertEquals(PackOperationResult.InvalidDatabase, install("ALTER TABLE poems RENAME COLUMN title_simp TO x"))
         assertEquals(PackOperationResult.InvalidDatabase, install("DROP TABLE kangxi_entries", dictionary))
@@ -208,6 +213,51 @@ class OfflinePackManagerTest {
         assertEquals(1L, repo.libraryGeneration.value)
         assertEquals("intact", repo.poem(id)?.notes)
         assertFalse(context.filesDir.listFiles().orEmpty().any { it.name.startsWith("pack-") })
+    }
+
+    @Test fun staleStaticCopiesFallBackToBundledV3WithoutWritingTheOldPack() = runBlocking {
+        val full = File(context.filesDir, poetry.fileName)
+        val core = File(context.noBackupFilesDir, poetry.builtIn)
+        context.assets.open("databases/${poetry.builtIn}").use { input ->
+            full.outputStream().use { input.copyTo(it) }
+        }
+        BundledSQLiteDriver().open(full.path).use {
+            it.execSQL("DROP TABLE poem_commentaries")
+            it.execSQL("PRAGMA user_version=2")
+        }
+        full.copyTo(core, overwrite = true)
+        DatabaseFactory(context).use { fresh ->
+            assertFalse(OfflinePackManager(fresh, privacy).status(poetry).installed)
+            assertEquals(2, LocalPoetryRepository(fresh).commentaries("poem:pre_qin:anonymous:tao_yao").size)
+            assertTrue(core.hasCurrentPoetryVersion())
+            assertFalse(full.hasCurrentPoetryVersion())
+        }
+    }
+
+    @Test fun realPoetryPackChecksumSearchAndFallback() = runBlocking {
+        val file = poetry.fileName
+        assumeTrue("Run tools/etl/build_full_poetry.py for release verification", file in context.assets.list("")!!)
+        val sha = context.assets.open("$file.sha256").bufferedReader().use { it.readLine().substringBefore(' ') }
+        val original = repo.poemDetail("poem:pre_qin:anonymous:tao_yao")
+        val source = repo.search("月")
+        val generation = repo.libraryGeneration.value
+        val result = context.assets.open(file).use { manager.importPack(poetry, it, sha) }
+        assertEquals(sha, (result as PackOperationResult.Installed).sha256)
+        assertTrue(source.invalid)
+        assertEquals(generation + 1, repo.libraryGeneration.value)
+        assertEquals(original, repo.poemDetail("poem:pre_qin:anonymous:tao_yao"))
+        assertTrue(repo.listFormCategories().sumOf { it.poemCount } > 300000)
+        assertTrue(repo.searchSummaries("秦川雄帝宅").rows().isNotEmpty())
+        val travel = repo.searchSummaries("商山早行", Scope.TITLE_ONLY).rows().single { it.authorNameSimp == "温庭筠" }
+        assertTrue(repo.commentaries(travel.id).any { it.sourceWork == "六一诗话" && it.sourceAuthor == "宋·欧阳修" })
+        assertTrue(repo.searchSummaries("对酒当歌人生几何").rows().any { it.authorNameSimp == "曹操" })
+        assertTrue(repo.searchSummaries("山一程水一程").rows().any { it.authorNameSimp == "纳兰性德" })
+        val fullSource = repo.search("月")
+        assertTrue(manager.removePack(poetry))
+        assertTrue(fullSource.invalid)
+        assertEquals(generation + 2, repo.libraryGeneration.value)
+        assertNull(repo.poemDetail(travel.id))
+        assertEquals(1414, repo.listFormCategories().sumOf { it.poemCount })
     }
 
     @Test fun streamedPoetryDownloadAndRollbackPreserveUserData() = runBlocking {

@@ -10,6 +10,23 @@ enum class FormCategory { SHI, CI, QU, FU, MODERN }
 enum class SourceScript { TRAD, SIMP }
 enum class Granularity { INLINE, NOTE_ONLY }
 enum class PatternSource { QINDING, LONGPU }
+enum class CommentaryKind { TITLE_NOTE, COMMENTARY }
+
+@Entity(
+    tableName = "poem_commentaries",
+    foreignKeys = [ForeignKey(entity = Poem::class, parentColumns = ["id"], childColumns = ["poem_id"])],
+    indices = [Index("poem_id", "kind", "sort_order")],
+)
+data class PoemCommentary(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "poem_id") val poemId: String,
+    val kind: CommentaryKind,
+    @ColumnInfo(name = "source_work") val sourceWork: String,
+    @ColumnInfo(name = "source_author") val sourceAuthor: String? = null,
+    @ColumnInfo(name = "content_simp") val contentSimp: String,
+    @ColumnInfo(name = "content_trad") val contentTrad: String,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
+)
 
 @Entity(
     tableName = "dynasties",

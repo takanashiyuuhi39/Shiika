@@ -1,12 +1,45 @@
-"""Phase 3A admission rules and per-build audit (no schema changes)."""
+"""Source locks, admission rules and per-build audit."""
+import hashlib
 import json
 import re
+import subprocess
 from collections import Counter, defaultdict
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from text_rules import OVERRIDES, ROOT
+from text_rules import HERE, OVERRIDES, ROOT
 
+REGISTRY = HERE / "source_packs.json"
 MAX_DEATH_YEAR = 1955
 FIELDS = ("notes", "translation", "appreciation")
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def fetch(pack, cache):
+    url = pack["download"]
+    repo = pack["repo_or_url"].removeprefix("https://github.com/")
+    commit = pack["commit"]
+    if not re.fullmatch("[0-9a-f]{40}", commit) or not re.fullmatch("[0-9a-f]{64}", pack["sha256"]):
+        raise ValueError(f"Invalid source lock: {pack['pack_id']}")
+    if not (url.startswith(f"https://raw.githubusercontent.com/{repo}/{commit}/")
+            or url == f"https://codeload.github.com/{repo}/zip/{commit}"):
+        raise ValueError(f"Unregistered source URL: {url}")
+    cache.mkdir(parents=True, exist_ok=True)
+    target = cache / pack["sha256"]
+    if target.is_file() and digest(target) == pack["sha256"]:
+        return target
+    print("Downloading", pack["name"], flush=True)
+    with TemporaryDirectory(dir=cache) as directory:
+        temp = Path(directory) / "download"
+        subprocess.run(["java", str(HERE / "FetchDictionary.java"), url, str(temp)], check=True)
+        if digest(temp) != pack["sha256"]:
+            raise ValueError(f"Source SHA-256 mismatch: {url}")
+        temp.replace(target)
+    return target
 
 
 def registered_packs(registry=OVERRIDES / "source_packs.json"):
@@ -27,12 +60,19 @@ def registered_packs(registry=OVERRIDES / "source_packs.json"):
         cells = rows[0].split("|")[1:-1]
         if (len(cells) == 8 and f"{anchor}`{key}`" in cells[0]
                 and pack.get("commit", "") in cells[0]
+                and (not pack.get("source_author") or
+                     (pack["source_author"] == cells[2].strip() and pack["name"] in cells[0]))
                 and f"({pack['repo_or_url']})" in cells[3]
                 and re.search(r"(?<![A-Za-z])" + re.escape(pack["license"]) + r"(?![A-Za-z])", cells[4])):
             if key in result:
                 raise ValueError(f"Duplicate source pack: {key}")
             result[key] = pack
     return result
+
+
+def dictionary_packs():
+    return {k: p for k, p in registered_packs(REGISTRY).items()
+            if p.get("category", "dictionary") == "dictionary"}
 
 
 def identifier(value):

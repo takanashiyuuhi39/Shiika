@@ -10,6 +10,7 @@ from contextlib import closing, redirect_stdout
 from pathlib import Path
 
 from build_core_db import ASSET, SCHEMA, build, load
+from extract_commentaries import verify_selections
 from import_curated_corpus import curated_rows
 from text_rules import HERE, OVERRIDES, pair, parse_paragraph, tokens
 
@@ -27,7 +28,7 @@ def verify_schema(db):
     schema = load(SCHEMA)["database"]
     check(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "integrity")
     check(not db.execute("PRAGMA foreign_key_check").fetchall(), "foreign keys")
-    check(db.execute("PRAGMA user_version").fetchone()[0] == schema["version"] == 2, "version")
+    check(db.execute("PRAGMA user_version").fetchone()[0] == schema["version"] == 3, "version")
     check(db.execute("SELECT identity_hash FROM room_master_table WHERE id=42").fetchone()
           == (schema["identityHash"],), "Room identity")
     for entity in schema["entities"]:
@@ -62,7 +63,7 @@ def verify_schema(db):
           == (2,), "cross-collection")
     check(db.execute("""SELECT count(*) FROM cipai_aliases a JOIN cipai_patterns p USING(cipai_id)
                       WHERE a.alias_simp='忆仙姿' AND p.char_count=33 AND p.source='LONGPU'""").fetchone() == (1,), "cipai")
-    print(f"PASS Room v2: {len(schema['entities'])} TEXT-key tables, {len(poem_ids)} poems, "
+    print(f"PASS Room v3: {len(schema['entities'])} TEXT-key tables, {len(poem_ids)} poems, "
           "dual scripts, registry, redirects, aliases, collections, manual patches")
 
 
@@ -187,6 +188,19 @@ def verify_text(db):
 
 
 def verify_compliance(db):
+    kinds = dict(db.execute("SELECT kind,count(*) FROM poem_commentaries GROUP BY kind"))
+    check(kinds == {"TITLE_NOTE": 325, "COMMENTARY": 243}, "curated commentaries")
+    verify_selections(db, full=False)
+    check(not db.execute("""SELECT 1 FROM poem_commentaries c JOIN poems p ON p.id=c.poem_id
+                           WHERE c.source_work='毛诗序' AND (c.source_author IS NOT NULL
+                           OR p.dynasty_id!='pre_qin' OR c.sort_order != (c.kind='COMMENTARY')
+                           OR NOT EXISTS (SELECT 1 FROM poem_collections pc JOIN collections b
+                             ON b.id=pc.collection_id WHERE pc.poem_id=p.id AND b.name_simp='诗经'))""").fetchone(),
+          "unreviewed commentary")
+    check(db.execute("""SELECT count(DISTINCT poem_id) FROM poem_commentaries
+                        WHERE source_work='毛诗序' AND kind='TITLE_NOTE'""").fetchone()
+          == (305,), "ambiguous titles")
+    print("PASS public domain prefaces and commentary", kinds)
     check(not db.execute("""SELECT 1 FROM poems WHERE notes IS NOT NULL OR translation IS NOT NULL
                           OR appreciation IS NOT NULL OR content_simp GLOB '*[()（）]*'""").fetchone(),
           "editorial material")
@@ -198,7 +212,7 @@ def verify_compliance(db):
     check(not db.execute("""SELECT 1 FROM featured_lines f JOIN poems p ON f.poem_id=p.id
                           WHERE instr(p.content_trad,f.text_trad)=0 OR f.text_simp GLOB '*[()（）□�]*'""").fetchone(),
           "traditional excerpts")
-    print("PASS R7: no third-party notes, translations or appreciations, 50 reviewed modern poems")
+    print("PASS R7: no unreviewed notes, translations or appreciations, 50 reviewed modern poems")
 
 
 def verify_pipeline(tmp, asset):

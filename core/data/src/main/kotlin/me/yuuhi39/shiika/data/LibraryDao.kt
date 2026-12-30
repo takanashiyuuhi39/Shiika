@@ -59,6 +59,36 @@ internal abstract class LibraryDao {
     @Insert
     abstract suspend fun insert(item: Folder)
 
+    @Query("SELECT * FROM folders WHERE id = :id AND owner_user_id = :owner")
+    protected abstract suspend fun folderIncludingDeleted(id: String, owner: String): Folder?
+
+    @Update
+    protected abstract suspend fun updateFolder(item: Folder)
+
+    private suspend fun ensureFolder(id: String, type: FolderType, order: Int, owner: String) {
+        val old = folderIncludingDeleted(id, owner)
+        if (old == null) {
+            // A primary-key collision with another owner must abort, never replace their data.
+            insert(Folder(id, SyncMetadata(owner), "默认收藏夹", type, order))
+            return
+        }
+        require(old.targetType == type)
+        if (old.sync.deletedAt == null && old.sortOrder == order) return
+        val now = maxOf(System.currentTimeMillis(), old.sync.updatedAt + 1)
+        // Repair pre-R2 orphans before making a tombstoned folder visible again.
+        if (old.sync.deletedAt != null) deleteFolderBookmarks(id, owner, now)
+        updateFolder(old.copy(sortOrder = order, sync = old.sync.copy(
+            updatedAt = now, deletedAt = null,
+            syncStatus = if (old.sync.syncStatus == SyncStatus.SYNCED) SyncStatus.DIRTY else old.sync.syncStatus,
+        )))
+    }
+
+    @Transaction
+    open suspend fun ensureDefaultFolders(owner: String) {
+        ensureFolder(DEFAULT_POEM_FOLDER_ID, FolderType.POEM, -100, owner)
+        ensureFolder(DEFAULT_AUTHOR_FOLDER_ID, FolderType.AUTHOR, -99, owner)
+    }
+
     @Query("SELECT * FROM folders WHERE id = :id AND owner_user_id = :owner AND deleted_at IS NULL")
     abstract suspend fun folder(id: String, owner: String): Folder?
 
@@ -114,6 +144,24 @@ internal abstract class LibraryDao {
 
     @Query(VISIBLE_BOOKMARKS + " AND b.id = :id")
     abstract suspend fun bookmark(id: String, owner: String): Bookmark?
+
+    @Query("SELECT EXISTS(" + VISIBLE_BOOKMARKS +
+        " AND b.folder_id = :folderId AND b.target_type = :type AND b.target_id = :targetId)")
+    protected abstract suspend fun containsTarget(
+        folderId: String, type: BookmarkType, targetId: String, owner: String,
+    ): Boolean
+
+    @Transaction
+    open suspend fun quickBookmarkToDefault(type: BookmarkType, targetId: String, owner: String): Folder {
+        ensureDefaultFolders(owner)
+        val folder = checkNotNull(folder(type.defaultId, owner))
+        if (!containsTarget(folder.id, type, targetId, owner)) {
+            insertBookmark(Bookmark(
+                folderId = folder.id, targetType = type, targetId = targetId, sync = SyncMetadata(owner),
+            ))
+        }
+        return folder
+    }
 
     @Query(VISIBLE_BOOKMARKS + " AND b.folder_id = :folderId ORDER BY b.created_at DESC, b.id")
     abstract fun observeBookmarksInFolder(folderId: String, owner: String): Flow<List<Bookmark>>

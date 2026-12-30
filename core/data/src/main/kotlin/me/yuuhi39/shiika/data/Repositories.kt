@@ -33,6 +33,7 @@ interface PoetryRepository {
     suspend fun listAuthors(dynastyId: String? = null): List<AuthorSummary>
 
     suspend fun poemDetail(id: String): PoemDetail?
+    suspend fun commentaries(poemId: String): List<PoemCommentary>
     suspend fun authorDetail(id: String): AuthorDetail?
     suspend fun cipaiDetail(id: String): CipaiDetail?
 }
@@ -60,6 +61,7 @@ class LocalPoetryRepository(private val databases: DatabaseFactory) : PoetryRepo
     override suspend fun listAuthors(dynastyId: String?) = databases.read { listAuthors(dynastyId) }
 
     override suspend fun poemDetail(id: String) = databases.read { poemDetail(id) }
+    override suspend fun commentaries(poemId: String) = databases.read { commentaries(poemId) }
     override suspend fun authorDetail(id: String) = databases.read { authorDetail(id) }
     override suspend fun cipaiDetail(id: String) = databases.read { cipaiDetail(id) }
 }
@@ -73,6 +75,9 @@ interface UserLibraryRepository {
     suspend fun deleteCreation(id: String): Boolean
 
     suspend fun add(item: Folder)
+    suspend fun ensureDefaultFolders()
+    fun defaultFolderId(type: BookmarkType): String
+    suspend fun quickBookmarkToDefault(targetType: BookmarkType, targetId: String): Folder
     suspend fun folder(id: String): Folder?
     fun observeFolders(): Flow<List<FolderWithCount>>
     suspend fun renameFolder(id: String, name: String): Boolean
@@ -116,15 +121,22 @@ class LocalUserLibraryRepository(
 
     override suspend fun add(item: Folder) {
         require(item.sync.ownerUserId == auth.userId)
+        defaultFolderType(item.id)?.let { require(item.targetType == it) }
         dao.insert(item)
     }
 
     override suspend fun folder(id: String) = dao.folder(id, auth.userId)
+    override suspend fun ensureDefaultFolders() = dao.ensureDefaultFolders(auth.userId)
+    override fun defaultFolderId(type: BookmarkType) = type.defaultId
+    override suspend fun quickBookmarkToDefault(targetType: BookmarkType, targetId: String): Folder {
+        require(targetId.isNotBlank())
+        return dao.quickBookmarkToDefault(targetType, targetId, auth.userId)
+    }
     override fun observeFolders() = dao.observeFolders(auth.userId)
     override suspend fun renameFolder(id: String, name: String) =
         dao.renameFolder(id, name, auth.userId, System.currentTimeMillis()) == 1
     override suspend fun deleteFolder(id: String) =
-        dao.deleteFolder(id, auth.userId, System.currentTimeMillis()) == 1
+        !isDefaultFolderId(id) && dao.deleteFolder(id, auth.userId, System.currentTimeMillis()) == 1
 
     override suspend fun add(item: Bookmark) {
         require(item.sync.ownerUserId == auth.userId)

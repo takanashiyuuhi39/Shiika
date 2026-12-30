@@ -2,23 +2,20 @@
 
 Only cache misses contact source hosts. Verify all inputs on every rebuild.
 """
-import hashlib
 import json
 import re
 import sqlite3
-import subprocess
 import zipfile
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from build_seed_dict import KANGXI, SCHEMA
-from compliance import registered_packs
+from compliance import dictionary_packs, digest, fetch
 from text_rules import HERE, ROOT, SEARCH
 
 CACHE = ROOT / "build/dict-sources"
 OUTPUT = HERE / "dist/dict_static.db"
-REGISTRY = HERE / "source_packs.json"
 EXPECTED = {"moe-revised": 163909, "moe-idioms": 5489, "kangxi": 46814, "shuowen": 9833}
 SIMPLIFY = str.maketrans(SEARCH)
 EXTRA = """
@@ -44,32 +41,6 @@ CREATE INDEX variant_parent ON shuowen_variants(entry_id);
 CREATE INDEX variant_trad ON shuowen_variants(char_trad);
 CREATE INDEX variant_simp ON shuowen_variants(char_simp);
 """
-
-
-def digest(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def fetch(pack):
-    url = pack["download"]
-    repo = pack["repo_or_url"].removeprefix("https://github.com/")
-    commit = pack["commit"]
-    if not (url.startswith(f"https://raw.githubusercontent.com/{repo}/{commit}/")
-            or url == f"https://codeload.github.com/{repo}/zip/{commit}"):
-        raise ValueError(f"Unregistered source URL: {url}")
-    CACHE.mkdir(parents=True, exist_ok=True)
-    target = CACHE / pack["sha256"]
-    if target.is_file() and digest(target) == pack["sha256"]:
-        return target
-    print("Downloading", pack["name"], flush=True)
-    with TemporaryDirectory(dir=CACHE) as directory:
-        temp = Path(directory) / "download"
-        subprocess.run(["java", str(HERE / "FetchDictionary.java"), url, str(temp)], check=True)
-        if digest(temp) != pack["sha256"]:
-            raise ValueError(f"Source SHA-256 mismatch: {url}")
-        temp.replace(target)
-    return target
 
 
 def revised(path):
@@ -112,10 +83,10 @@ def shuowen(archive, variants):
 
 
 def build():
-    packs = registered_packs(REGISTRY)
+    packs = dictionary_packs()
     if packs.keys() != EXPECTED.keys():
         raise ValueError("Missing dictionary source or R7 license binding")
-    sources = {key: fetch(pack) for key, pack in packs.items()}
+    sources = {key: fetch(pack, CACHE) for key, pack in packs.items()}
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=OUTPUT.parent) as directory:
         temp = Path(directory) / OUTPUT.name

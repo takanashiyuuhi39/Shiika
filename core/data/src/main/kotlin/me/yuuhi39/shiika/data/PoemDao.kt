@@ -260,13 +260,17 @@ internal abstract class PoemDao {
     """)
     protected abstract suspend fun variants(poemId: String): List<PoemVariant>
 
+    @Query("SELECT * FROM poem_commentaries WHERE poem_id = " + POEM_ID +
+        " ORDER BY kind DESC, sort_order, id")
+    abstract suspend fun commentaries(id: String): List<PoemCommentary>
+
     // Fetch each child list once using the resolved ID, avoiding collections × variants fan-out.
     @Transaction
     open suspend fun poemDetail(id: String): PoemDetail? {
         val (poem, author, dynasty, cipai) = header(id) ?: return null
         return PoemDetail(
             poem, author, dynasty, cipai, collections(poem.id), variants(poem.id),
-            parseChenzi(poem.chenziSpansJson),
+            parseChenzi(poem.chenziSpansJson), commentaries(poem.id),
         )
     }
 }

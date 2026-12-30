@@ -1,4 +1,4 @@
-"""Build the curated Room v2 database, or use --input for a local JSON file or directory."""
+"""Build the curated Room v3 database, or use --input for a local JSON file or directory."""
 import argparse
 import csv
 import hashlib
@@ -12,10 +12,12 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from compliance import Audit, MAX_DEATH_YEAR, identifier, rejection
+from extract_commentaries import SOURCES, fold, normalized_preface, reviewed_core, reviewed_full, source_kind
+from poetry_sources import poetry_pack, reviewed_prefaces
 from text_rules import (HERE, OVERRIDES, ROOT, SIMP, featured_lines, pair, parse_paragraph,
                         token_groups, tokens, utf16)
 
-SCHEMA = ROOT / "core/data/schemas/me.yuuhi39.shiika.data.PoetryCoreDatabase/2.json"
+SCHEMA = ROOT / "core/data/schemas/me.yuuhi39.shiika.data.PoetryCoreDatabase/3.json"
 ASSET = ROOT / "app/src/main/assets/databases/poetry_core.db"
 OUTPUT = HERE / "output" / "poetry_core.db"
 FORMS = {
@@ -101,6 +103,7 @@ class Corpus:
         self.collections = {}
         self.poems = set()
         self.previous = defaultdict(list)
+        self.prefaces = None
 
     def author(self, row, epoch, script):
         name, trad = pair(row["author"].strip(), script)
@@ -177,7 +180,7 @@ class Corpus:
         if form == "CI":
             name = SIMP(row.get("cipai") or title.split("·")[0])
             tune = self.tunes.get(name)
-            if not tune and row["source_pack"] == "chinese-poetry" and row.get("cipai"):
+            if not tune and row["source_pack"] in ("chinese-poetry", "chinese-poetry-full") and row.get("cipai"):
                 tune = self.tunes[name] = stable("cipai", name)
                 insert(self.db, "cipai_info", id=tune, canonical_name_simp=name,
                        canonical_name_trad=pair(name, "SIMP")[1])
@@ -201,21 +204,43 @@ class Corpus:
         if not any(paragraphs):
             return reject("missing_text")
         content, trad = pair("\n".join(paragraphs), script)
+        if row["source_pack"] == "chinese-poetry-full" and len(content) != len(trad):
+            return reject("utf16_width_changed")
+        if row["source_pack"] == "chinese-poetry-full" and (max(content) > "\uffff" or max(trad) > "\uffff"):
+            # Keep the source glyph when OpenCC would move a UTF-16 anchor by a
+            # code unit (e.g. a BMP traditional character with a non-BMP mapping).
+            original, converted = (trad, content) if script == "TRAD" else (content, trad)
+            aligned = "".join(a if (ord(a) > 0xffff) != (ord(b) > 0xffff) else b
+                              for a, b in zip(original, converted))
+            if script == "TRAD":
+                content = aligned
+            else:
+                trad = aligned
         simple_lines = content.split("\n")
         if any(utf16(a) != utf16(b) for a, b in zip(simple_lines, trad.split("\n"))):
+            if row["source_pack"] == "chinese-poetry-full":
+                return reject("utf16_width_changed")
             raise ValueError(f"{source}: conversion changed UTF-16 offsets")
         self.deaths.setdefault(author_key, str(row.get("death_year")))
         author_id = self.author(row, epoch, script)
-        normalized = tokens(content).replace(" ", "")
-        for old_id, other in self.previous[author_id]:
-            similarity = SequenceMatcher(None, normalized, other, autojunk=False)
-            if (similarity.real_quick_ratio() >= 0.9 and similarity.quick_ratio() >= 0.9
-                    and similarity.ratio() >= 0.9):
-                warn("possible_duplicate", old_id)
-        self.previous[author_id].append((key, normalized))
+        # The full importer indexes normalized bodies instead of quadratic author scans.
+        if row["source_pack"] != "chinese-poetry-full":
+            normalized = tokens(content).replace(" ", "")
+            for old_id, other in self.previous[author_id]:
+                similarity = SequenceMatcher(None, normalized, other, autojunk=False)
+                if (similarity.real_quick_ratio() >= 0.9 and similarity.quick_ratio() >= 0.9
+                        and similarity.ratio() >= 0.9):
+                    warn("possible_duplicate", old_id)
+            self.previous[author_id].append((key, normalized))
 
         preface = pair(row["preface"], script) if row.get("preface") else (None, None)
-        lines = list(featured_lines(candidates))
+        lines = []
+        for line in featured_lines(candidates):
+            simp, alt = pair(line, script)
+            if simp in content and alt in trad:
+                lines.append((simp, alt))
+                if row["source_pack"] == "chinese-poetry-full":
+                    break
         insert(self.db, "poems", id=key, title_simp=title, title_trad=title_trad,
                author_id=author_id, dynasty_id=epoch, form_category=form,
                subgenre=row.get("subgenre", subgenre), cipai_id=tune, gongdiao=row.get("gongdiao"),
@@ -227,6 +252,15 @@ class Corpus:
                is_featured=bool(lines))
         self.poems.add(key)
         self.audit.accept(row, key, modern)
+        if self.prefaces is None:
+            self.prefaces = reviewed_prefaces()
+        if source in self.prefaces and row["source_pack"] in ("shiika-sample", "chinese-poetry"):
+            first, stop, rest = self.prefaces[source].partition("。")
+            for order, (kind, text) in enumerate((("TITLE_NOTE", first + stop), ("COMMENTARY", rest))):
+                if text:
+                    insert(self.db, "poem_commentaries", id=stable("commentary", key, "mao-shi", kind),
+                           poem_id=key, kind=kind, source_work="毛诗序", content_simp=SIMP(text),
+                           content_trad=text, sort_order=order)
         for variant in variants:
             if variant["granularity"] == "INLINE":
                 paragraph = simple_lines[variant["paragraph_index"]].encode("utf-16-le")
@@ -235,14 +269,34 @@ class Corpus:
                     raise ValueError(f"{source}: invalid variant {variant}")
             insert(self.db, "poem_variants", id=stable("variant", key, variant), poem_id=key, **variant)
         words = self.authors[author_id]
-        for line in lines:
-            simp, alt = pair(line, script)
+        for simp, alt in lines:
             insert(self.db, "featured_lines", id=stable("line", key, simp), poem_id=key,
                    text_simp=simp, text_trad=alt, author_name=words[0], title=title)
         names = self.link(key, row.get("collections", []), script)
         insert(self.db, "poem_fts", poem_id=key, title_tokens=tokens(title),
                content_tokens=tokens(content), author_tokens=token_groups(words),
                collection_tokens=token_groups(names))
+
+    def commentaries(self, full):
+        selections = reviewed_full(self.db) if full else reviewed_core()
+        for order, source in enumerate(SOURCES, 1):
+            pack = poetry_pack(source)
+            kind = source_kind(source)
+            for key, volume, text in selections[source]:
+                if key not in self.poems:
+                    continue
+                simp, trad = pair(text, "TRAD")
+                # Retain the reviewed, punctuated wording of the existing preface
+                # when the historical edition confirms it, without doubling it.
+                if kind == "TITLE_NOTE":
+                    preface, alt = self.db.execute(
+                        "SELECT preface_simp,preface_trad FROM poems WHERE id=?", (key,)).fetchone()
+                    normalized = normalized_preface(text)
+                    if preface and fold(preface) == fold(alt) == normalized:
+                        simp, trad = preface, alt
+                insert(self.db, "poem_commentaries", id=stable("commentary", key, source, volume, kind),
+                       poem_id=key, kind=kind, source_work=pack["name"], source_author=pack["source_author"],
+                       content_simp=simp, content_trad=trad, sort_order=order * 1000 + volume)
 
     def redirects(self):
         for item in self.registry["redirects"]:
@@ -253,7 +307,7 @@ class Corpus:
                 insert(self.db, "entity_redirects", **item)
 
 
-def build(source, output, max_death_year=MAX_DEATH_YEAR):
+def build(source, output, max_death_year=MAX_DEATH_YEAR, *, extend=None):
     output.parent.mkdir(parents=True, exist_ok=True)
     report = output.with_name("anomalies_report.csv")
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
@@ -262,6 +316,8 @@ def build(source, output, max_death_year=MAX_DEATH_YEAR):
             writer = csv.writer(out)
             writer.writerow(["source_id", "title", "author", "reason", "detail", "source_pack"])
             db.execute("PRAGMA foreign_keys = ON")
+            if extend:
+                db.execute("PRAGMA cache_size = -131072")
             create_schema(db)
             corpus = Corpus(db, max_death_year, writer)
             inputs = records(source) if isinstance(source, Path) else source
@@ -270,6 +326,12 @@ def build(source, output, max_death_year=MAX_DEATH_YEAR):
                 json.dumps(r, sort_keys=True, ensure_ascii=False)))
             for row in rows:
                 corpus.add(row)
+            if extend:
+                if len(corpus.poems) != len(rows):
+                    raise ValueError("Incomplete core")
+                extend(corpus)
+            if corpus.poems:
+                corpus.commentaries(bool(extend))
             corpus.audit.write(output.with_name("compliance_audit_summary.md"), max_death_year)
             corpus.redirects()
             db.execute("INSERT INTO poem_fts(poem_fts) VALUES('optimize')")
@@ -277,11 +339,12 @@ def build(source, output, max_death_year=MAX_DEATH_YEAR):
             if not corpus.poems:
                 raise ValueError(f"No eligible poems. Existing asset preserved. See {report}")
             counts = {t: db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in
-                      ("poems", "authors", "poem_collections", "poem_variants", "featured_lines", "poem_fts")}
+                      ("poems", "authors", "poem_collections", "poem_variants", "poem_commentaries",
+                       "featured_lines", "poem_fts")}
         with closing(sqlite3.connect(path)) as db:
             db.execute("VACUUM")
         path.replace(output)
-    print(" ".join(f"{k}={v}" for k, v in counts.items()), f"skipped={len(rows)-counts['poems']}")
+    print(" ".join(f"{k}={v}" for k, v in counts.items()), f"skipped={sum(corpus.audit.reasons.values())}")
     print(output, report, sep="\n")
     return report
 

@@ -153,7 +153,9 @@ private fun parseBackup(reader: Reader, owner: String): BackupRows {
     }
 
     val folders = rows("folders") { id, sync ->
-        Folder(id, sync, field("name"), FolderType.valueOf(field("targetType")), integer("sortOrder"))
+        val type = FolderType.valueOf(field("targetType"))
+        defaultFolderType(id)?.let { require(type == it) }
+        Folder(id, sync, field("name"), type, integer("sortOrder"))
     }
     val parents = folders.associateBy { it.id }
     val bookmarks = rows("bookmarks") { id, sync ->

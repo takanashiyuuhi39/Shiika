@@ -9,6 +9,22 @@ import androidx.room.PrimaryKey
 import java.util.UUID
 
 const val LOCAL_GUEST = "local_guest"
+const val DEFAULT_POEM_FOLDER_ID = "default_folder_poem"
+const val DEFAULT_AUTHOR_FOLDER_ID = "default_folder_author"
+
+internal fun defaultFolderType(id: String): FolderType? = when (id) {
+    DEFAULT_POEM_FOLDER_ID -> FolderType.POEM
+    DEFAULT_AUTHOR_FOLDER_ID -> FolderType.AUTHOR
+    else -> null
+}
+
+fun isDefaultFolderId(id: String): Boolean = defaultFolderType(id) != null
+
+internal val BookmarkType.defaultId: String
+    get() = when (this) {
+        BookmarkType.POEM -> DEFAULT_POEM_FOLDER_ID
+        BookmarkType.AUTHOR -> DEFAULT_AUTHOR_FOLDER_ID
+    }
 
 enum class FolderType { POEM, AUTHOR, MIXED }
 enum class BookmarkType { POEM, AUTHOR }

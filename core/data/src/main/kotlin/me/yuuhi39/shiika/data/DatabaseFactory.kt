@@ -13,12 +13,25 @@ import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.driver.bundled.SQLITE_OPEN_READONLY
 import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.util.UUID
 import java.util.WeakHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+// Static packs are immutable. Check SQLite's big-endian user_version before
+// opening Room, which cannot run an in-place migration on a read-only handle.
+internal fun File.hasCurrentPoetryVersion(): Boolean = try {
+    RandomAccessFile(this, "r").use {
+        it.seek(60)
+        it.readInt() == POETRY_VERSION
+    }
+} catch (_: IOException) {
+    false
+}
 
 private val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -70,13 +83,14 @@ class DatabaseFactory(context: Context) : AutoCloseable {
         synchronized(readerDirectories) {
             if (readerDirectories.add(versions)) {
                 // Clean abandoned generations on the first open after process death.
-                versions.listFiles()?.filter { it != selected }?.forEach { it.delete() }
+                val installed = full.canonicalFile
+                versions.listFiles()?.filter { it != installed }?.forEach { it.delete() }
             }
         }
     }
 
     private fun fullInode() = if (full.isFile) Os.stat(full.path).st_ino else null
-    private fun selectedFile() = if (inode == null) core else full.canonicalFile
+    private fun selectedFile() = if (inode != null && full.hasCurrentPoetryVersion()) full.canonicalFile else core
 
     private fun current(): Library {
         active?.let { return it }
@@ -230,7 +244,8 @@ class DatabaseFactory(context: Context) : AutoCloseable {
 
         override fun open(fileName: String): SQLiteConnection {
             val file = File(fileName)
-            if (copyAsset && (!file.exists() || file.lastModified() < File(app.applicationInfo.sourceDir).lastModified())) {
+            if (copyAsset && (!file.hasCurrentPoetryVersion() ||
+                    file.lastModified() < File(app.applicationInfo.sourceDir).lastModified())) {
                 val tmp = File.createTempFile("poetry", ".tmp", file.parentFile)
                 try {
                     app.assets.open("databases/${file.name}").use { src ->

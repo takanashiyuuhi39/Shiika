@@ -91,7 +91,13 @@ internal abstract class BackupDao {
         // Repair historical orphans before a newer folder can make them visible.
         var cascaded = cascade(owner)
         val local = snapshot(owner)
-        val folders = mergeRows(local.folders, incoming.folders, Folder::id, Folder::sync, ::insert, ::update)
+        // A legacy tombstone must not delete a live default and cascade into local bookmarks.
+        val eligible = incoming.folders.filterNot { row ->
+            isDefaultFolderId(row.id) && row.sync.deletedAt != null &&
+                local.folders.any { it.id == row.id && it.sync.deletedAt == null }
+        }
+        val merged = mergeRows(local.folders, eligible, Folder::id, Folder::sync, ::insert, ::update)
+        val folders = merged.copy(skipped = merged.skipped + (incoming.folders.size - eligible.size))
         val bookmarks = mergeRows(local.bookmarks, incoming.bookmarks,
             Bookmark::id, Bookmark::sync, ::insert, ::update)
         // A winning folder tombstone dominates even a newer live bookmark.

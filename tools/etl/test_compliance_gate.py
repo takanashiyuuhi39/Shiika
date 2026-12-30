@@ -10,8 +10,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from build_core_db import build
-from compliance import registered_packs
-from build_full_dict import EXPECTED, REGISTRY, idioms, revised
+from compliance import REGISTRY, dictionary_packs, registered_packs
+from build_full_poetry import normalize, qu_metadata
+from extract_commentaries import SOURCES, checked_selections, reviewed_core, unique_quote
+from poetry_sources import PREFACES, poetry_pack, reviewed_prefaces
+from build_full_dict import EXPECTED, idioms, revised
 from build_seed_dict import OUTPUT as SEED
 
 
@@ -42,7 +45,7 @@ class ComplianceTest(unittest.TestCase):
         return (self.root / "compliance_audit_summary.md").read_text("utf-8")
 
     def test_dictionary_registration_and_license_binding(self):
-        packs = registered_packs(REGISTRY)
+        packs = dictionary_packs()
         self.assertEqual(EXPECTED.keys(), packs.keys())
         for key, pack in packs.items():
             self.assertEqual("CC BY-ND 3.0 TW" if key.startswith("moe-") else "Public Domain",
@@ -52,6 +55,62 @@ class ComplianceTest(unittest.TestCase):
         (self.root / "THIRD_PARTY_LICENSES.md").write_text("moe-revised", "utf-8")
         with patch("compliance.ROOT", self.root):
             self.assertEqual({}, registered_packs(REGISTRY))
+
+    def test_poetry_locks_extraction_and_fail_closed(self):
+        for key, license in [("mao-shi", "Public Domain"), ("chinese-poetry-full", "MIT")]:
+            pack = poetry_pack(key)
+            self.assertEqual(license, pack["license"])
+            self.assertEqual(pack["download"], pack["repo_or_url"].replace("github.com", "codeload.github.com")
+                             + "/zip/" + pack["commit"])
+            self.assertFalse(pack["allow_public_domain_notes"])
+        self.assertEqual(305, len(reviewed_prefaces()))
+        changed = self.root / PREFACES.name
+        rows = reviewed_prefaces()
+        rows["sample:101"] = "未核验"
+        changed.write_text(json.dumps(rows), "utf-8")
+        with patch("poetry_sources.PREFACES", changed), self.assertRaisesRegex(ValueError, "Unreviewed"):
+            reviewed_prefaces()
+        with patch("compliance.ROOT", self.root), self.assertRaisesRegex(ValueError, "R7"):
+            reviewed_prefaces()
+
+    def test_commentary_locks_and_tamper_rejection(self):
+        selections = reviewed_core()
+        for key in SOURCES:
+            pack = poetry_pack(key)
+            self.assertEqual("Public Domain", pack["license"])
+            self.assertTrue(pack["source_author"])
+            self.assertIn(pack["commit"], pack["download"])
+            self.assertRegex(pack["full_extract_sha256"], r"^[a-f0-9]{64}$")
+        selections["kr4h0140"][0][2] += "篡改"
+        with self.assertRaisesRegex(ValueError, "Unreviewed"):
+            checked_selections(selections, "extract_sha256")
+
+    def test_ambiguous_quote_and_wrong_author_are_rejected(self):
+        self.compile([poem("one", title="同题", paragraphs=["测试文本，仅供检查。甲"]),
+                      poem("two", title="同题", paragraphs=["测试文本，仅供检查。乙"])])
+        with closing(sqlite3.connect(self.target)) as db:
+            self.assertIsNone(unique_quote(db, "测试", "同题", "测试文本仅供检查"))
+            self.assertIsNone(unique_quote(db, "异名", "同题", "测试文本仅供检查甲"))
+            self.assertIsNone(unique_quote(db, "测试", "异题", "测试文本仅供检查甲"))
+            self.assertIsNotNone(unique_quote(db, "测试", "同题", "测试文本仅供检查甲"))
+
+    def test_full_import_whitelists_ancient_text_and_deduplicates_across_scripts(self):
+        self.assertIsNone(qu_metadata("幺・正文误入，题名未完"))
+        self.assertEqual("双调", qu_metadata("双调・新水令")["gongdiao"])
+        self.assertEqual("点绛唇", qu_metadata("诈妮子调风月・仙吕/点绛唇")["qupai_name"])
+        _, play = normalize(dict(author="无名氏《张协状元》", title="一枝花", paragraphs=["测试文本"]),
+                            "元曲", {})
+        self.assertEqual(("无名氏", "《张协状元》一枝花"), (play["author"], play["title"]))
+        row = dict(title="秋夜", author="佚名", paragraphs=["風起秋江上。"],
+                   notes="未核验", translation="未核验", appreciation="未核验", commentaries=["未核验"])
+        identity, clean = normalize(row, "全唐诗", {})
+        self.assertNotIn("未核验", str(clean))
+        self.assertEqual(identity, normalize(dict(row, paragraphs=["风起秋江上！"]), "全唐诗", {})[0])
+        for unsafe in ("甲（校记）", "乙〔一〕", "赏析：丙", "丁□"):
+            self.assertEqual("editorial_or_damaged", normalize(dict(row, paragraphs=[unsafe]), "全唐诗", {}))
+        self.compile([poem("forged", commentaries=[{"source_work": "伪造"}])])
+        with closing(sqlite3.connect(self.target)) as db:
+            self.assertEqual(0, db.execute("SELECT count(*) FROM poem_commentaries").fetchone()[0])
 
     def test_dictionary_text_preserved_verbatim(self):
         # Format sentinels, not corpus data. Newlines, punctuation and spaces are significant.

@@ -103,6 +103,7 @@ data class PoemDetail(
     val collections: List<PoemCollectionEntry>,
     val variants: List<PoemVariant>,
     val chenziSpans: List<ChenziSpan>,
+    val commentaries: List<PoemCommentary> = emptyList(),
 )
 
 data class AuthorDetail(
