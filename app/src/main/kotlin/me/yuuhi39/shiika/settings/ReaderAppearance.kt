@@ -40,6 +40,7 @@ data class GlobalAppearance(
     val lineHeightMultiplier: Float = 2.05f,
     val letterSpacingEm: Float = 0.06f,
     val pagePaddingDp: Int = 24,
+    val fontId: String = "default",
 ) {
     fun resolve(override: PoemAppearanceOverride?, isSystemDark: Boolean): EffectiveAppearance {
         val resolvedTheme = override?.readerTheme ?: readerTheme
@@ -68,6 +69,7 @@ data class GlobalAppearance(
             letterSpacingEm = baseLetterSpacing.coerceIn(0f, 0.25f),
             pagePaddingDp = (override?.pagePaddingDp ?: pagePaddingDp).coerceIn(8, 48),
             overriddenFields = override?.overriddenFields ?: emptySet(),
+            fontId = fontId.ifBlank { "default" },
         )
     }
 }
@@ -151,6 +153,7 @@ data class EffectiveAppearance(
     val letterSpacingEm: Float,
     val pagePaddingDp: Int,
     val overriddenFields: Set<AppearanceField>,
+    val fontId: String = "default",
 ) {
     val isTrad: Boolean get() = scriptMode == ScriptMode.TRAD
 }

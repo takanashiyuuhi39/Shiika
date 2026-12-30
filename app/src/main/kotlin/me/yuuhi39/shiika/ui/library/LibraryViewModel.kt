@@ -9,11 +9,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.yuuhi39.shiika.data.AuthorSummary
 import me.yuuhi39.shiika.data.CipaiWithCount
 import me.yuuhi39.shiika.data.CollectionWithCount
+import me.yuuhi39.shiika.data.DatabaseFactory
 import me.yuuhi39.shiika.data.DynastyWithCount
 import me.yuuhi39.shiika.data.FeaturedLineDetail
 import me.yuuhi39.shiika.data.FormCategoryCount
@@ -43,6 +45,7 @@ data class LibraryUiState(
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
     private val poetryRepository: PoetryRepository,
+    private val databaseFactory: DatabaseFactory,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
@@ -52,31 +55,36 @@ class LibraryViewModel @Inject constructor(
     private var featuredOffset: Long = 0L
 
     init {
-        loadAll()
+        viewModelScope.launch {
+            databaseFactory.libraryGeneration.collectLatest {
+                loadAll()
+            }
+        }
     }
 
-    private fun loadAll() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(loading = true) }
-            val featuredCount = poetryRepository.featuredLineCount()
-            val featured = poetryRepository.featuredLine(baseDaySeed)
-            val dynasties = poetryRepository.listDynasties()
-            val forms = poetryRepository.listFormCategories()
-            val cipai = poetryRepository.listCipai()
-            val collections = poetryRepository.listCollections()
-            val authors = poetryRepository.listAuthors(null)
-            _uiState.update {
-                it.copy(
-                    loading = false,
-                    featuredLine = featured,
-                    featuredLineCount = featuredCount,
-                    dynasties = dynasties,
-                    formCategories = forms,
-                    cipaiList = cipai,
-                    collections = collections,
-                    authors = authors,
-                )
-            }
+    private suspend fun loadAll() {
+        _uiState.update { it.copy(loading = true) }
+        val featuredCount = poetryRepository.featuredLineCount()
+        val featured = poetryRepository.featuredLine(baseDaySeed + featuredOffset)
+        val dynasties = poetryRepository.listDynasties()
+        val forms = poetryRepository.listFormCategories()
+        val cipai = poetryRepository.listCipai()
+        val collections = poetryRepository.listCollections()
+        val currentDynastyId = _uiState.value.selectedAuthorDynastyId
+        val resolvedDynastyId = currentDynastyId?.takeIf { id -> dynasties.any { it.id == id } }
+        val authors = poetryRepository.listAuthors(resolvedDynastyId)
+        _uiState.update {
+            it.copy(
+                loading = false,
+                featuredLine = featured,
+                featuredLineCount = featuredCount,
+                dynasties = dynasties,
+                formCategories = forms,
+                cipaiList = cipai,
+                collections = collections,
+                authors = authors,
+                selectedAuthorDynastyId = resolvedDynastyId,
+            )
         }
     }
 

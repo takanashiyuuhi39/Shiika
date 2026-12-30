@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,6 +66,7 @@ fun ShareCardSheet(
     onDismiss: () -> Unit,
     onSharePlainText: () -> Unit,
     onError: (String) -> Unit,
+    fontFile: File? = null,
 ) {
     val templateState = remember { mutableStateOf(ShareCardTemplate.VERTICAL_3_4) }
     val pageIndexState = remember { mutableIntStateOf(0) }
@@ -77,6 +79,7 @@ fun ShareCardSheet(
         onSharePlainText = onSharePlainText,
         onError = onError,
         onPreviewRendered = null,
+        fontFile = fontFile,
     )
 }
 
@@ -91,6 +94,7 @@ internal fun ShareCardSheetInternal(
     onSharePlainText: () -> Unit,
     onError: (String) -> Unit,
     onPreviewRendered: ((ImageBitmap) -> Unit)? = null,
+    fontFile: File? = null,
 ) {
     val context = LocalContext.current
     val isTrad = request.isTrad
@@ -101,7 +105,9 @@ internal fun ShareCardSheetInternal(
     var pageIndex by pageIndexState
     var exporting by remember { mutableStateOf(false) }
 
-    val typeface = remember(context) { ShareCardRenderer.loadWenKaiTypeface(context) }
+    val typeface = remember(context, fontFile?.absolutePath, fontFile?.lastModified(), fontFile?.length()) {
+        ShareCardRenderer.loadTypeface(context, fontFile)
+    }
     val palette = remember(cssTheme) { ShareCardPalette.forCssTheme(cssTheme) }
     val pages = remember(request, template, typeface) {
         ShareCardRenderer.paginate(request, template, typeface)
@@ -301,6 +307,7 @@ internal fun ShareCardSheetInternal(
                                         request = request,
                                         template = template,
                                         cssTheme = cssTheme,
+                                        fontFile = fontFile,
                                     )
                                 }
                             }

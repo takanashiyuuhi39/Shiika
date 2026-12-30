@@ -10,6 +10,9 @@
   var currentIsTrad = false;
   var currentHighlights = { excerpts: [], annotations: [] };
   var currentProsody = { enabled: false, marksByPara: {} };
+  var currentCustomFontUrl = "";
+  var customFontSeq = 0;
+  var DEFAULT_READER_FONT = '"LXGW WenKai", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", serif';
   var selectionTimer = null;
   var lastSelectionKey = "";
 
@@ -28,11 +31,56 @@
     return el;
   }
 
+  function applyCustomFont(rawUrl) {
+    var nextUrl = typeof rawUrl === "string" ? rawUrl.trim() : "";
+    var isValidPrefix = nextUrl.indexOf("https://appassets.androidplatform.net/custom-fonts/") === 0;
+    var isSafeChars = /^[A-Za-z0-9._~:\/?#\[\]@!$&'()*+,;=%-]+$/.test(nextUrl) &&
+      nextUrl.indexOf("'") === -1 &&
+      nextUrl.indexOf("(") === -1 &&
+      nextUrl.indexOf(")") === -1 &&
+      nextUrl.indexOf("..") === -1;
+    var effectiveUrl = (nextUrl && isValidPrefix && isSafeChars) ? nextUrl : "";
+    if (effectiveUrl === currentCustomFontUrl) return;
+    currentCustomFontUrl = effectiveUrl;
+
+    var existingStyle = document.getElementById("shiika-custom-font");
+    if (!effectiveUrl) {
+      if (existingStyle && existingStyle.parentNode) {
+        existingStyle.parentNode.removeChild(existingStyle);
+      }
+      document.documentElement.style.setProperty("--reader-font", DEFAULT_READER_FONT);
+      return;
+    }
+
+    customFontSeq += 1;
+    var familyName = "ShiikaCustomFont_" + customFontSeq;
+    var styleEl = existingStyle;
+    if (!styleEl) {
+      styleEl = document.createElement("style");
+      styleEl.id = "shiika-custom-font";
+      document.head.appendChild(styleEl);
+    }
+    var lowerUrl = effectiveUrl.toLowerCase();
+    var formatHint = "";
+    if (lowerUrl.indexOf(".otf") === lowerUrl.length - 4) {
+      formatHint = ' format("opentype")';
+    } else if (lowerUrl.indexOf(".ttf") === lowerUrl.length - 4) {
+      formatHint = ' format("truetype")';
+    }
+    styleEl.textContent =
+      '@font-face { font-family: "' + familyName + '"; src: url("' + effectiveUrl + '")' +
+      formatHint + '; font-weight: 400 700; font-style: normal; font-display: swap; }';
+    document.documentElement.style.setProperty("--reader-font", '"' + familyName + '", ' + DEFAULT_READER_FONT);
+  }
+
   function applyStyle(style) {
     if (!style) return;
     var html = document.documentElement;
     if (style.theme) {
       html.setAttribute("data-theme", style.theme);
+    }
+    if (Object.prototype.hasOwnProperty.call(style, "customFontUrl")) {
+      applyCustomFont(style.customFontUrl);
     }
     var prevMode = currentWritingMode;
     if (style.writingMode) {

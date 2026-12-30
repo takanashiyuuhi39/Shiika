@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import me.yuuhi39.shiika.data.Bookmark
 import me.yuuhi39.shiika.data.BookmarkType
 import me.yuuhi39.shiika.data.CipaiPattern
+import me.yuuhi39.shiika.data.CustomFontManager
 import me.yuuhi39.shiika.data.DictionaryRepository
 import me.yuuhi39.shiika.data.Excerpt
 import me.yuuhi39.shiika.data.Folder
@@ -53,7 +54,9 @@ class PoemReaderViewModel @Inject constructor(
     private val libraryRepository: UserLibraryRepository,
     private val dictionaryRepository: DictionaryRepository,
     private val prefsRepository: ReaderPreferencesRepository,
+    private val customFontManager: CustomFontManager,
 ) : ViewModel() {
+    fun resolveFontFile(fontId: String): java.io.File? = customFontManager.resolveFontFile(fontId)
     val poemId: String = Uri.decode(checkNotNull(savedStateHandle.get<String>("poemId")))
 
     private val _uiState = MutableStateFlow(PoemReaderUiState())

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Rect
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
@@ -18,6 +19,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import me.yuuhi39.shiika.data.Excerpt
 import me.yuuhi39.shiika.data.Granularity
@@ -35,7 +37,11 @@ import org.json.JSONObject
 const val READER_ASSET_HOST = "appassets.androidplatform.net"
 const val READER_ASSET_PREFIX = "/assets/reader/"
 const val READER_FONT_PREFIX = "/assets/fonts/"
+const val READER_CUSTOM_FONT_PREFIX = "/custom-fonts/"
 const val READER_INDEX_URL = "https://$READER_ASSET_HOST${READER_ASSET_PREFIX}index.html"
+
+fun buildCustomFontUrl(fileName: String): String =
+    "https://$READER_ASSET_HOST$READER_CUSTOM_FONT_PREFIX${Uri.encode(fileName)}"
 
 data class RectBounds(
     val left: Float,
@@ -232,12 +238,47 @@ class ShiikaWebViewClient(
     ): WebResourceResponse {
         val uri = request.url
         val path = uri.path ?: ""
-        val isAllowedAsset = uri.scheme.equals("https", ignoreCase = true) &&
-            uri.host.equals(READER_ASSET_HOST, ignoreCase = true) &&
-            (path.startsWith(READER_ASSET_PREFIX) || path.startsWith(READER_FONT_PREFIX))
+        val isHttpsSameHost = uri.scheme.equals("https", ignoreCase = true) &&
+            uri.host.equals(READER_ASSET_HOST, ignoreCase = true)
 
-        if (isAllowedAsset) {
-            assetLoader.shouldInterceptRequest(uri)?.let { return it }
+        if (isHttpsSameHost) {
+            if (path.startsWith(READER_ASSET_PREFIX) || path.startsWith(READER_FONT_PREFIX)) {
+                assetLoader.shouldInterceptRequest(uri)?.let { return it }
+            }
+            if (path.startsWith(READER_CUSTOM_FONT_PREFIX)) {
+                val rel = path.removePrefix(READER_CUSTOM_FONT_PREFIX)
+                val isSafeFileName = rel.isNotBlank() &&
+                    '/' !in rel &&
+                    '\\' !in rel &&
+                    !rel.contains("..")
+                if (isSafeFileName) {
+                    val response = assetLoader.shouldInterceptRequest(uri)
+                    if (response != null && response.data != null) {
+                        val lower = rel.lowercase()
+                        val mime = when {
+                            lower.endsWith(".otf") -> "font/otf"
+                            lower.endsWith(".ttc") -> "font/collection"
+                            else -> "font/ttf"
+                        }
+                        return WebResourceResponse(
+                            mime,
+                            response.encoding,
+                            200,
+                            "OK",
+                            mapOf("Cache-Control" to "no-store"),
+                            response.data,
+                        )
+                    }
+                    return WebResourceResponse(
+                        "text/plain",
+                        "UTF-8",
+                        404,
+                        "Not Found",
+                        emptyMap(),
+                        ByteArrayInputStream(ByteArray(0)),
+                    )
+                }
+            }
         }
 
         blockedExternalRequests.add(uri.toString())
@@ -278,9 +319,19 @@ class ShiikaWebView @JvmOverloads constructor(
 ) : WebView(context, attrs, defStyleAttr) {
 
     val jsBridge = ShiikaJsBridge()
+    private val customFontsDir = File(context.applicationContext.filesDir, "fonts").apply {
+        mkdirs()
+    }
     private val assetLoader = WebViewAssetLoader.Builder()
         .setDomain(READER_ASSET_HOST)
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
+        .addPathHandler(
+            READER_CUSTOM_FONT_PREFIX,
+            WebViewAssetLoader.InternalStoragePathHandler(
+                context.applicationContext,
+                customFontsDir,
+            ),
+        )
         .build()
 
     @Volatile
@@ -383,10 +434,14 @@ class ShiikaWebView @JvmOverloads constructor(
         setBackgroundColor(Color.parseColor(hex))
     }
 
-    fun renderPoem(detail: PoemDetail, appearance: EffectiveAppearance) {
+    fun renderPoem(
+        detail: PoemDetail,
+        appearance: EffectiveAppearance,
+        customFontUrl: String? = null,
+    ) {
         applyThemeBackground(appearance.cssTheme)
         val key = "${detail.poem.id}|${appearance.scriptMode.name}"
-        val styleJson = buildStyleJson(appearance)
+        val styleJson = buildStyleJson(appearance, customFontUrl)
         if (key == lastRenderedKey && isReaderReady) {
             if (styleJson != lastStyleJson) {
                 lastStyleJson = styleJson
@@ -398,7 +453,7 @@ class ShiikaWebView @JvmOverloads constructor(
         lastStyleJson = styleJson
         lastHighlightsJson = null
         lastProsodyJson = null
-        renderPayloadJson(buildPoemPayloadJson(detail, appearance))
+        renderPayloadJson(buildPoemPayloadJson(detail, appearance, customFontUrl))
     }
 
     fun renderPayloadJson(payloadJson: String) {
@@ -411,9 +466,9 @@ class ShiikaWebView @JvmOverloads constructor(
         }
     }
 
-    fun updateStyle(appearance: EffectiveAppearance) {
+    fun updateStyle(appearance: EffectiveAppearance, customFontUrl: String? = null) {
         applyThemeBackground(appearance.cssTheme)
-        val styleJson = buildStyleJson(appearance)
+        val styleJson = buildStyleJson(appearance, customFontUrl)
         lastStyleJson = styleJson
         if (isReaderReady) {
             evaluateJavascript("window.ShiikaReader.updateStyle($styleJson);", null)
@@ -468,16 +523,24 @@ class ShiikaWebView @JvmOverloads constructor(
     }
 }
 
-fun buildStyleJson(appearance: EffectiveAppearance): String = JSONObject().apply {
+fun buildStyleJson(
+    appearance: EffectiveAppearance,
+    customFontUrl: String? = null,
+): String = JSONObject().apply {
     put("theme", appearance.cssTheme)
     put("writingMode", appearance.writingMode.cssValue)
     put("fontSizeSp", appearance.fontSizeSp.toDouble())
     put("lineHeightMultiplier", appearance.lineHeightMultiplier.toDouble())
     put("letterSpacingEm", appearance.letterSpacingEm.toDouble())
     put("pagePaddingDp", appearance.pagePaddingDp)
+    put("customFontUrl", customFontUrl.orEmpty())
 }.toString()
 
-fun buildPoemPayloadJson(detail: PoemDetail, appearance: EffectiveAppearance): String {
+fun buildPoemPayloadJson(
+    detail: PoemDetail,
+    appearance: EffectiveAppearance,
+    customFontUrl: String? = null,
+): String {
     val isTrad = appearance.isTrad
     val content = if (isTrad) detail.poem.contentTrad else detail.poem.contentSimp
     val paragraphs = content.split("\n")
@@ -554,7 +617,7 @@ fun buildPoemPayloadJson(detail: PoemDetail, appearance: EffectiveAppearance): S
         put("paragraphs", paragraphsArr)
         put("chenziSpans", chenziArr)
         put("variants", variantsArr)
-        put("style", JSONObject(buildStyleJson(appearance)))
+        put("style", JSONObject(buildStyleJson(appearance, customFontUrl)))
     }.toString()
 }
 

@@ -98,6 +98,7 @@ object ShareCardRenderer {
 
     @Volatile
     private var cachedTypeface: Typeface? = null
+    private val customTypefaceCache = java.util.concurrent.ConcurrentHashMap<String, Typeface>()
 
     fun loadWenKaiTypeface(context: Context): Typeface {
         cachedTypeface?.let { return it }
@@ -105,6 +106,19 @@ object ShareCardRenderer {
             Typeface.createFromAsset(context.applicationContext.assets, WENKAI_ASSET_PATH)
         }.getOrDefault(Typeface.SERIF)
         cachedTypeface = loaded
+        return loaded
+    }
+
+    fun loadTypeface(context: Context, fontFile: File?): Typeface {
+        if (fontFile == null || !fontFile.isFile) {
+            return loadWenKaiTypeface(context)
+        }
+        val key = "${fontFile.absolutePath}|${fontFile.lastModified()}|${fontFile.length()}"
+        customTypefaceCache[key]?.let { return it }
+        val loaded = runCatching {
+            Typeface.Builder(fontFile).build()
+        }.getOrNull() ?: return loadWenKaiTypeface(context)
+        customTypefaceCache[key] = loaded
         return loaded
     }
 
@@ -554,8 +568,9 @@ object ShareCardRenderer {
         request: ShareCardRequest,
         template: ShareCardTemplate,
         cssTheme: String,
+        fontFile: File? = null,
     ): List<File> {
-        val typeface = loadWenKaiTypeface(context)
+        val typeface = loadTypeface(context, fontFile)
         val palette = ShareCardPalette.forCssTheme(cssTheme)
         val pages = paginate(request, template, typeface)
         val outDir = File(context.cacheDir, SHARE_CARDS_DIR).apply {

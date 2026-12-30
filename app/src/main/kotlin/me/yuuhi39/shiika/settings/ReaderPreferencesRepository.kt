@@ -31,6 +31,7 @@ class ReaderPreferencesRepository @Inject constructor(
         val LINE_HEIGHT_MULTIPLIER = floatPreferencesKey("global_line_height_multiplier")
         val LETTER_SPACING_EM = floatPreferencesKey("global_letter_spacing_em")
         val PAGE_PADDING_DP = intPreferencesKey("global_page_padding_dp")
+        val FONT_ID = stringPreferencesKey("global_font_id")
         val ONLINE_WIKI_CONSENT = booleanPreferencesKey("privacy_online_wiki_consent")
 
         fun poemOverride(poemId: String) = stringPreferencesKey("poem_override_$poemId")
@@ -52,7 +53,14 @@ class ReaderPreferencesRepository @Inject constructor(
             lineHeightMultiplier = prefs[Keys.LINE_HEIGHT_MULTIPLIER] ?: defaults.lineHeightMultiplier,
             letterSpacingEm = prefs[Keys.LETTER_SPACING_EM] ?: defaults.letterSpacingEm,
             pagePaddingDp = prefs[Keys.PAGE_PADDING_DP] ?: defaults.pagePaddingDp,
+            fontId = prefs[Keys.FONT_ID]?.takeIf { it.isNotBlank() } ?: defaults.fontId,
         )
+    }
+
+    suspend fun setFontId(fontId: String) {
+        context.readerPrefsDataStore.edit { prefs ->
+            prefs[Keys.FONT_ID] = fontId.ifBlank { "default" }
+        }
     }
 
     val onlineWikiConsent: Flow<Boolean> = context.readerPrefsDataStore.data.map { prefs ->
@@ -100,6 +108,7 @@ class ReaderPreferencesRepository @Inject constructor(
                 lineHeightMultiplier = prefs[Keys.LINE_HEIGHT_MULTIPLIER] ?: defaults.lineHeightMultiplier,
                 letterSpacingEm = prefs[Keys.LETTER_SPACING_EM] ?: defaults.letterSpacingEm,
                 pagePaddingDp = prefs[Keys.PAGE_PADDING_DP] ?: defaults.pagePaddingDp,
+                fontId = prefs[Keys.FONT_ID]?.takeIf { it.isNotBlank() } ?: defaults.fontId,
             )
             val updated = transform(current)
             prefs[Keys.WRITING_MODE] = updated.writingMode.name
@@ -109,6 +118,7 @@ class ReaderPreferencesRepository @Inject constructor(
             prefs[Keys.LINE_HEIGHT_MULTIPLIER] = updated.lineHeightMultiplier.coerceIn(1.2f, 2.8f)
             prefs[Keys.LETTER_SPACING_EM] = updated.letterSpacingEm.coerceIn(0f, 0.35f)
             prefs[Keys.PAGE_PADDING_DP] = updated.pagePaddingDp.coerceIn(8, 48)
+            prefs[Keys.FONT_ID] = updated.fontId.ifBlank { "default" }
         }
     }
 

@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Shiika" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_paper_background</item>
+        <item name="android:statusBarColor">@color/shiika_splash_bg</item>
+        <item name="android:navigationBarColor">@color/shiika_splash_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

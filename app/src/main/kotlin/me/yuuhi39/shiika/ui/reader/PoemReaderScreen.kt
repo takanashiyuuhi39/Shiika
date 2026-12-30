@@ -126,6 +126,12 @@ fun PoemReaderScreen(
     val effective = remember(globalAppearance, poemOverride, isSystemDark) {
         globalAppearance.resolve(poemOverride, isSystemDark)
     }
+    val activeFontFile = remember(effective.fontId) {
+        viewModel.resolveFontFile(effective.fontId)
+    }
+    val customFontUrl = remember(activeFontFile?.absolutePath, activeFontFile?.lastModified()) {
+        activeFontFile?.let { buildCustomFontUrl(it.name) }
+    }
     val isTrad = effective.isTrad
 
     var showAppearanceSheet by remember { mutableStateOf(false) }
@@ -274,7 +280,7 @@ fun PoemReaderScreen(
     }
 
     // Shell-core theme lockstep: wrap the entire reader screen (bars, dialogs, sheets) in effective.cssTheme.
-    ShiikaTheme(themeKey = effective.cssTheme) {
+    ShiikaTheme(themeKey = effective.cssTheme, fontFile = activeFontFile) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -496,7 +502,7 @@ fun PoemReaderScreen(
                             },
                             update = { wv ->
                                 val content = if (effective.isTrad) detail.poem.contentTrad else detail.poem.contentSimp
-                                wv.renderPoem(detail, effective)
+                                wv.renderPoem(detail, effective, customFontUrl)
                                 wv.updateHighlights(excerpts, notes, effective.isTrad)
                                 wv.updateProsody(content, prosodyAnalysis, prosodyEnabled)
                             },
@@ -781,6 +787,7 @@ fun PoemReaderScreen(
         ShareCardSheet(
             request = req,
             cssTheme = effective.cssTheme,
+            fontFile = activeFontFile,
             onDismiss = { shareCardRequest = null },
             onSharePlainText = {
                 sharePlainText(

@@ -1,0 +1,5 @@
+<resources>
+    <color name="shiika_splash_bg">#FAF8F4</color>
+    <color name="shiika_splash_frame">#CFC7B8</color>
+    <color name="shiika_splash_accent">#A23B32</color>
+</resources>

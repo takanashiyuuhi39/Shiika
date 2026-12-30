@@ -3,6 +3,9 @@ package me.yuuhi39.shiika.ui.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Typeface as AndroidTypeface
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -29,6 +32,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.Typeface as ComposeTypeface
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -156,6 +160,7 @@ private val NightInkDarkColorScheme = darkColorScheme(
 
 @Volatile
 private var cachedWenKaiFontFamily: FontFamily? = null
+private val customFontCache = ConcurrentHashMap<String, FontFamily>()
 
 fun loadWenKaiFontFamily(context: Context): FontFamily {
     cachedWenKaiFontFamily?.let { return it }
@@ -169,6 +174,20 @@ fun loadWenKaiFontFamily(context: Context): FontFamily {
     }.getOrDefault(FontFamily.Serif)
     cachedWenKaiFontFamily = loaded
     return loaded
+}
+
+fun loadReaderFontFamily(context: Context, fontFile: File?): FontFamily {
+    if (fontFile == null || !fontFile.isFile) {
+        return loadWenKaiFontFamily(context)
+    }
+    val key = "${fontFile.absolutePath}|${fontFile.lastModified()}|${fontFile.length()}"
+    customFontCache[key]?.let { return it }
+    val nativeTf = runCatching {
+        AndroidTypeface.Builder(fontFile).build()
+    }.getOrNull() ?: return loadWenKaiFontFamily(context)
+    val family = FontFamily(ComposeTypeface(nativeTf))
+    customFontCache[key] = family
+    return family
 }
 
 private val LocalShiikaColors = staticCompositionLocalOf { XuanExtendedColors }
@@ -277,11 +296,19 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 fun ShiikaTheme(
     themeKey: String = if (isSystemInDarkTheme()) "dark" else "xuan_paper",
     applySystemBars: Boolean = true,
+    fontFile: File? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val wenKai = remember(context) { loadWenKaiFontFamily(context) }
-    val typography = remember(wenKai) { shiikaTypography(wenKai) }
+    val activeFont = remember(
+        context,
+        fontFile?.absolutePath,
+        fontFile?.lastModified(),
+        fontFile?.length(),
+    ) {
+        loadReaderFontFamily(context, fontFile)
+    }
+    val typography = remember(activeFont) { shiikaTypography(activeFont) }
 
     val (colorScheme, extended) = when (themeKey) {
         "eye_care" -> EyeCareColorScheme to EyeCareExtendedColors
@@ -309,7 +336,7 @@ fun ShiikaTheme(
 
     CompositionLocalProvider(
         LocalShiikaColors provides extended,
-        LocalWenKaiFontFamily provides wenKai,
+        LocalWenKaiFontFamily provides activeFont,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

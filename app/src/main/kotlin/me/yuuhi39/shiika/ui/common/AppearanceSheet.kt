@@ -332,15 +332,15 @@ fun AppearanceSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = bi(isTrad, "按需拉取维基百科简介", "按需拉取維基百科簡介"),
+                            text = bi(isTrad, "联网功能授权", "聯網功能授權"),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
                             text = bi(
                                 isTrad,
-                                "默认纯离线；开启后仅在无本地缓存时按需拉取，可随时关闭",
-                                "默認純離線；開啟後僅在無本地緩存時按需拉取，可隨時關閉",
+                                "默认纯离线；开启后仅在作者百科、扩展包下载或远程同步时按需联网，可随时关闭",
+                                "默認純離線；開啟後僅在作者百科、擴展包下載或遠程同步時按需聯網，可隨時關閉",
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

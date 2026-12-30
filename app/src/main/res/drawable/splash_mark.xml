@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <!-- Outer fine frame (4dp feel) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M14,10 L58,10 Q62,10 62,14 L62,58 Q62,62 58,62 L14,62 Q10,62 10,58 L10,14 Q10,10 14,10 Z"
+        android:strokeColor="@color/shiika_splash_frame"
+        android:strokeWidth="1.2" />
+    <!-- Subtle inner line -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M18,16 L54,16 Q56,16 56,18 L56,54 Q56,56 54,56 L18,56 Q16,56 16,54 L16,18 Q16,16 18,16 Z"
+        android:strokeColor="@color/shiika_splash_frame"
+        android:strokeAlpha="0.55"
+        android:strokeWidth="0.6" />
+    <!-- Restrained vermilion leaf/seal mark -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M36,24 C42,29 45,35 45,41 C45,45.5 41,49 36,49 C31,49 27,45.5 27,41 C27,35 30,29 36,24 Z"
+        android:strokeColor="@color/shiika_splash_accent"
+        android:strokeWidth="1.4" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M36,26 L36,48"
+        android:strokeColor="@color/shiika_splash_accent"
+        android:strokeWidth="1" />
+</vector>

@@ -67,8 +67,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import me.yuuhi39.shiika.data.CustomFontManager
 import me.yuuhi39.shiika.data.FormCategory
 import me.yuuhi39.shiika.data.PrivacyConsentManager
 import me.yuuhi39.shiika.settings.GlobalAppearance
@@ -86,15 +88,22 @@ import me.yuuhi39.shiika.ui.common.bi
 import me.yuuhi39.shiika.ui.library.LibraryScreen
 import me.yuuhi39.shiika.ui.reader.PoemReaderScreen
 import me.yuuhi39.shiika.ui.search.SearchScreen
+import me.yuuhi39.shiika.ui.settings.LicensesScreen
+import me.yuuhi39.shiika.ui.settings.SettingsScreen
 import me.yuuhi39.shiika.ui.theme.ShiikaTheme
 
 @HiltViewModel
 class AppSettingsViewModel @Inject constructor(
     private val prefsRepository: ReaderPreferencesRepository,
     private val privacyConsentManager: PrivacyConsentManager,
+    private val customFontManager: CustomFontManager,
 ) : ViewModel() {
     val globalAppearance: StateFlow<GlobalAppearance> = prefsRepository.globalAppearance
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GlobalAppearance())
+
+    val activeFontFile: StateFlow<java.io.File?> = prefsRepository.globalAppearance
+        .map { customFontManager.resolveFontFile(it.fontId) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val onlineWikiConsent: StateFlow<Boolean> = prefsRepository.onlineWikiConsent
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
@@ -154,6 +163,8 @@ private object Routes {
     const val POEM = "poem/{poemId}"
     const val AUTHOR = "author/{authorId}"
     const val CIPAI = "cipai/{cipaiId}"
+    const val SETTINGS = "settings"
+    const val LICENSES = "licenses"
 
     fun folder(folderId: String) = "folder/${Uri.encode(folderId)}"
 
@@ -195,6 +206,7 @@ fun ShiikaApp(
         currentRoute == null
 
     val globalAppearance by appSettingsViewModel.globalAppearance.collectAsState()
+    val activeFontFile by appSettingsViewModel.activeFontFile.collectAsState()
     val onlineWikiConsent by appSettingsViewModel.onlineWikiConsent.collectAsState()
     val isSystemDark = isSystemInDarkTheme()
     val effectiveGlobal = remember(globalAppearance, isSystemDark) {
@@ -252,7 +264,7 @@ fun ShiikaApp(
 
     var showGlobalSettings by remember { mutableStateOf(false) }
 
-    ShiikaTheme(themeKey = effectiveGlobal.cssTheme) {
+    ShiikaTheme(themeKey = effectiveGlobal.cssTheme, fontFile = activeFontFile) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
@@ -290,6 +302,11 @@ fun ShiikaApp(
                                     label = bi(isTrad, "排版", "排版"),
                                     contentDesc = bi(isTrad, "全局默认排版设置", "全局默認排版設置"),
                                     onClick = { showGlobalSettings = true },
+                                )
+                                TopTextAction(
+                                    label = bi(isTrad, "设置", "設置"),
+                                    contentDesc = bi(isTrad, "设置与管理", "設置與管理"),
+                                    onClick = { navController.navigate(Routes.SETTINGS) },
                                 )
                             },
                             colors = TopAppBarDefaults.topAppBarColors(
@@ -502,6 +519,33 @@ fun ShiikaApp(
                                 isTrad = isTrad,
                                 onBack = { navController.popBackStack() },
                                 onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
+                            )
+                        }
+
+                        composable(
+                            route = Routes.SETTINGS,
+                            enterTransition = { detailEnter },
+                            exitTransition = { ExitTransition.None },
+                            popEnterTransition = { EnterTransition.None },
+                            popExitTransition = { detailPopExit },
+                        ) {
+                            SettingsScreen(
+                                isTrad = isTrad,
+                                onBack = { navController.popBackStack() },
+                                onOpenLicenses = { navController.navigate(Routes.LICENSES) },
+                            )
+                        }
+
+                        composable(
+                            route = Routes.LICENSES,
+                            enterTransition = { detailEnter },
+                            exitTransition = { ExitTransition.None },
+                            popEnterTransition = { EnterTransition.None },
+                            popExitTransition = { detailPopExit },
+                        ) {
+                            LicensesScreen(
+                                isTrad = isTrad,
+                                onBack = { navController.popBackStack() },
                             )
                         }
                     }
