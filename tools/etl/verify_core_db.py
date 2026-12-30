@@ -60,9 +60,56 @@ def verify_schema(db):
     check(db.execute("SELECT count(*) FROM poem_collections WHERE poem_id=?", (AUTUMN,)).fetchone()
           == (2,), "cross-collection")
     check(db.execute("""SELECT count(*) FROM cipai_aliases a JOIN cipai_patterns p USING(cipai_id)
-                      WHERE a.alias_simp='忆仙姿' AND p.char_count=33""").fetchone() == (1,), "cipai")
+                      WHERE a.alias_simp='忆仙姿' AND p.char_count=33 AND p.source='LONGPU'""").fetchone() == (1,), "cipai")
     print(f"PASS Room v2: {len(schema['entities'])} TEXT-key tables, {len(poem_ids)} poems, "
           "dual scripts, registry, redirects, aliases, collections, manual patches")
+
+
+def verify_cipai(db):
+    names = dict(db.execute("SELECT canonical_name_simp,id FROM cipai_info"))
+    check(names["如梦令"] == "cipai:ru_meng_ling" and names["水调歌头"] == "cipai:shui_diao_ge_tou",
+          "stable cipai IDs")
+    works = db.execute("""SELECT title_simp, cipai_id FROM poems WHERE form_category='CI'""").fetchall()
+    check(len(works) == 713 and all(key and names.get(title.split("·")[0]) == key for title, key in works),
+          "incorrect or missing tune association")
+    required = {key for key, in db.execute("""SELECT cipai_id FROM poems WHERE form_category='CI'
+                                            GROUP BY cipai_id HAVING count(*) >= 5""")}
+    for name in ("水调歌头 如梦令 念奴娇 浣溪沙 菩萨蛮 蝶恋花 清平乐 虞美人 鹧鸪天 临江仙 满江红 沁园春 "
+                 "卜算子 点绛唇 西江月 江城子 定风波 渔家傲 水龙吟 永遇乐 声声慢 青玉案 苏幕遮 浪淘沙 "
+                 "鹊桥仙 满庭芳 破阵子 醉花阴 相见欢").split():
+        required.add(names[name])
+    patterns = db.execute("""SELECT cipai_id,variant_name,char_count,pattern_text FROM cipai_patterns
+                             WHERE source='QINDING'""").fetchall()
+    check(required <= {key for key, *_ in patterns}, "missing high-frequency patterns")
+    check(all(n == sum(c in "平仄中" for c in text) for _, _, n, text in patterns), "slot counts")
+    check(db.execute("SELECT count(*) FROM cipai_patterns WHERE source='LONGPU'").fetchone() == (1,),
+          "legacy pattern")
+    print(f"PASS {len(works)} linked ci, {len(required)} required tunes, {len(patterns)} Qinding patterns")
+
+
+def verify_prosody(db):
+    directory = HERE.parents[1] / "core/prosody/src/main/resources/prosody"
+
+    def table(name):
+        with (directory / (name + ".tsv")).open(encoding="utf-8") as stream:
+            yield from csv.reader(stream, delimiter="\t")
+
+    fold = {v: key for key, variants in table("variants") for v in variants}
+    pairs, regulated = set(), set()
+    for genre, simp, trad in db.execute("SELECT subgenre,content_simp,content_trad FROM poems"):
+        check(len(simp) == len(trad), "parallel body lengths")
+        pairs.update((a, b) for a, b in zip(simp, trad) if a != b)
+        if genre in ("WUJUE", "QIJUE", "WULV", "QILV"):
+            regulated.update(fold.get(c, c) for c in simp if c.isalpha())
+    for name in ("pingshui", "cilin", "zhonghua"):
+        readings = {}
+        for group, tone, chars in table(name):
+            for char in chars:
+                readings.setdefault(char, set()).add((group, tone))
+        check(regulated <= readings.keys(), (name, "missing regulated characters", regulated - readings.keys()))
+        for a, b in pairs:
+            check(readings.get(fold.get(a, a)) == readings.get(fold.get(b, b)), (name, a, b))
+    print(f"PASS script parity across all bodies, {len(regulated)} regulated characters in each book")
 
 
 def verify_fts(db):
@@ -201,6 +248,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with closing(sqlite3.connect(args.database.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
         verify_schema(connection)
+        verify_cipai(connection)
+        verify_prosody(connection)
         verify_fts(connection)
         verify_text(connection)
         verify_compliance(connection)

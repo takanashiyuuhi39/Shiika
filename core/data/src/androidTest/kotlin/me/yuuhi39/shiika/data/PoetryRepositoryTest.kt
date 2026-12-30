@@ -235,8 +235,16 @@ class PoetryRepositoryTest {
         assertEquals(entry.aliases.toSet(), detail.aliases.toSet())
         assertEquals(1, detail.poemCount)
         assertEquals(entry.poemCount, detail.poemCount)
-        assertEquals(33, detail.patterns.single().charCount)
-        assertEquals(PatternSource.LONGPU, detail.patterns.single().source)
+        val longpu = detail.patterns.single { it.source == PatternSource.LONGPU }
+        assertEquals(33, longpu.charCount)
+        assertEquals("定格", longpu.variantName)
+        val qinding = detail.patterns.filter { it.source == PatternSource.QINDING }
+        assertEquals(6, qinding.size)
+        assertEquals(33, qinding.single { it.variantName == "正体·后唐庄宗" }.charCount)
+        assertTrue(qinding.any { it.charCount == 66 && "||" in it.patternText })
+        for (pattern in qinding) {
+            assertEquals(pattern.charCount, pattern.patternText.count { it in "平仄中" })
+        }
         assertEquals("李清照", repo.browsePoems(PoemFilter(cipaiId = dream)).rows().single().authorNameSimp)
         assertNull(repo.cipaiDetail("missing"))
     }

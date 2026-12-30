@@ -61,6 +61,24 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+## 格律字表与词谱（Phase 3B）
+
+以下资料于 2026-12-30 获取。格律引擎从 [prosody 资源目录](core/prosody/src/main/resources/prosody) 离线读取字表。每行依次记录韵部、声类及去重字集，字段以制表符分隔。字数按归一后的不同字统计，同字异读可分列多行。
+
+| 资料与版本 | 底本及权利依据 | 整理和分发范围 |
+| --- | --- | --- |
+| 平水韵，106 韵 | [维基文库原文，修订 8264804](https://zh.wikisource.org/w/index.php?oldid=8264804)，古代韵书，公有领域 | pingshui.tsv。提取韵目及韵字，去除编者说明，以本页附列字及《词林正韵》标明的同韵目补缺。入声单列。 |
+| 戈载《词林正韵》，19 部 | [维基文库原文，修订 12977287](https://zh.wikisource.org/w/index.php?oldid=12977287)，清代韵书，公有领域 | cilin.tsv。前十四部各列平仄，末五部列入声。去除读义注，未分半的韵目按平水对应关系补缺。分半的韵目保留原归部。 |
+| 中华新韵，十四韵分法 | [Unicode 17.0.0 Unihan](https://www.unicode.org/Public/17.0.0/ucd/Unihan.zip) 中的 Unihan_Readings.txt，Unicode, Inc.，附 [Unicode License V3](core/prosody/src/main/resources/prosody/UNICODE-LICENSE.txt) | zhonghua.tsv。按 kMandarin 与 kXHC1983 的普通话注音独立分韵，取基本多文种平面汉字，保留阴平、阳平、上声、去声。轻声不计，“一”“不”按本调。仅采用十四韵的分类与韵目名称，未转录现代韵书正文。 |
+| 简繁与异体字 | [OpenCC 字表](core/data/src/main/resources/shiika/TSCharacters.txt)，版本同上，附 [Apache 2.0](core/data/src/main/resources/shiika/OPENCC-LICENSE.txt) | variants.tsv。每行以左列为查表键，右列为可归一到该键的字形。筛取三个字表所需映射，并合并馀／余、揹／背、縆／緪、薰／熏、讬／托、仿／彷、伕／夫、锺／钟、麹／曲、暱／昵。 |
+| 《钦定词谱》及词牌别名 | 清王奕清等奉敕编[《御定词谱》四库全书本](https://zh.wikisource.org/wiki/御定詞譜_(四庫全書本))，公有领域。结构数据及新韵韵目参考 [charlesix59/chinese_word_rhyme，ff0e9c13fb037c43e0eaa5dc929c0fe4fa2ffb18](https://github.com/charlesix59/chinese_word_rhyme/tree/ff0e9c13fb037c43e0eaa5dc929c0fe4fa2ffb18)，Copyright (c) 2023 Charles 闵，附 [MIT 许可全文](core/prosody/src/main/resources/prosody/CHINESE-WORD-RHYME-LICENSE.txt) | 由 Ci_Tunes.json 取有单调或双调字数、句数说明的相符谱式，剔除异谱系条目与重复谱面。整理分阕、句中读、韵脚及例词作者，保存于 [catalog.json](tools/etl/raw/catalog.json) 与静态库。未收录现代解说及例词正文。原有《如梦令》龙谱摘要保留。 |
+
+古韵补字采用常见异体及诗中读音，涉及浣、嫦、忼、樽、沉、珮、藁、稿、袴、裤、鄜、晼。韵目及读音可对照[搜韵平水韵总目](https://sou-yun.cn/QR.aspx)。异读并存，程序不按语义裁定唯一读音。
+
+谱式每个“平、仄、中”各占一字。“韵、换、叠、叶”是前字的押韵、换韵、叠韵、通叶标记，不计字数。顿号表示句中读，双竖线分阕。正体和又一体按所选谱例编排，单体词牌不另造变体。库中已有独立词牌 ID 的异名保留各自关联，避免别名覆盖原作所用词牌。
+
+JUnit 4.13.2 与 Gson 2.11.0 仅用于 JVM 单元测试，不随 APK 分发。
+
 ## 新增资源登记模板
 
 | 名称及版本 | 类别 | 作者或权利人 | 原始链接及获取日期 | 授权或公版依据 | 改动与分发范围 | 署名、许可及 NOTICE 路径 | 核验状态 |
