@@ -27,7 +27,12 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - run: sdkmanager "build-tools;35.0.0"
+      - name: Ensure Android Build Tools 35.0.0
+        run: |
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ ! -x "$tools/apksigner" || ! -x "$tools/zipalign" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          fi
       - run: ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
 
       - name: Prepare APK, AAB and checksums
