@@ -7,16 +7,17 @@ import json
 import re
 import sqlite3
 import zipfile
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import closing
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from build_core_db import ASSET, SCHEMA, build, load, stable
+from build_core_db import ASSET, SCHEMA, build, insert, load, stable
 from compliance import digest, fetch
 from extract_commentaries import SOURCES, verify_selections
 from import_curated_corpus import GENRES, curated_rows
 from poetry_sources import poetry_pack
-from text_rules import HERE, SIMP, tokens
+from text_rules import HERE, SIMP, letters, tokens, utf16
 
 OUTPUT = HERE / "dist/poetry_full.db"
 PACK = "chinese-poetry-full"
@@ -145,10 +146,135 @@ def source_manifest():
     return [poetry_pack(key) for key in (PACK, "mao-shi", *SOURCES)]
 
 
+def differences(base, copy):
+    """Substitution positions only. Integer comparison keeps the 88% boundary exact."""
+    if len(base) != len(copy) or len(base) < 10:
+        return []
+    limit = min(3, len(base) * 12 // 100)
+    changes = []
+    for i, (a, b) in enumerate(zip(base, copy)):
+        if a != b:
+            changes.append((i, b))
+            if len(changes) > limit:
+                return []
+    return changes
+
+
+class EditionIndex:
+    """Index only surviving originals. A discarded copy cannot bridge two works."""
+    def __init__(self):
+        self.buckets = defaultdict(list)
+        self.rank = 0
+
+    def match_or_add(self, pid, author, title, tune, text):
+        body = letters(text)
+        if len(body) < 10:
+            return
+        keys = [(author, title, len(body))]
+        if tune:
+            # The canonical cipai ID also resolves equivalent tune names.
+            keys.append((author, tune, body[:6], len(body)))
+        # Each bucket is already in insertion order. Compare both first hits
+        # so a later title match never outranks a curated tune match.
+        best = None
+        for key in keys:
+            for rank, target, base in self.buckets[key]:
+                if best and rank >= best[0]:
+                    break
+                changes = differences(base, body)
+                if changes:
+                    best = rank, target, changes
+                    break
+        if best:
+            return best[1:]
+        for key in keys:
+            self.buckets[key].append((self.rank, pid, body))
+        self.rank += 1
+
+
+def character_spans(text):
+    # Return paragraph-local UTF-16 positions in the unstripped original.
+    for paragraph, line in enumerate(text.split("\n")):
+        offset = 0
+        for char in line:
+            end = offset + (2 if ord(char) > 0xffff else 1)
+            if char.isalnum():
+                yield paragraph, offset, end, char
+            offset = end
+
+
+def readings(text, changes):
+    positions = list(character_spans(text))
+    for i, alt in changes:
+        paragraph, start, end, base = positions[i]
+        yield paragraph, start, end, base, alt
+
+
+def existing_readings(db, pid, text, *, core=False):
+    # A pre-existing phrase such as 名成→名高 already records 成→高.
+    table = "core.poem_variants" if core else "poem_variants"
+    for paragraph, start, base, alt in db.execute(f"""
+            SELECT paragraph_index,start_offset,base_text,variant_text
+            FROM {table} WHERE poem_id=?""", (pid,)):
+        if len(base) != len(alt):
+            continue
+        if paragraph is None:
+            if text.count(base) != 1:
+                continue
+            prefix = text[:text.index(base)]
+            paragraph, start = prefix.count("\n"), utf16(prefix.split("\n")[-1])
+        for a, b in zip(base, alt):
+            end = start + utf16(a)
+            if a != b:
+                yield paragraph, start, end, a, b
+            start = end
+
+
+EDITION_ROWS = """
+    SELECT p.id,a.name_simp,p.title_simp,p.cipai_id,p.content_simp
+    FROM poems p JOIN authors a ON a.id=p.author_id ORDER BY p.rowid"""
+
+
+class FullEditions:
+    def __init__(self, corpus):
+        self.corpus = corpus
+        self.db = corpus.db
+        self.index = EditionIndex()
+        self.merged = []
+        self.added = 0
+        for row in self.db.execute(EDITION_ROWS):
+            self.index.match_or_add(*row)
+
+    def consider(self, pid, author, title, tune, text, book):
+        match = self.index.match_or_add(pid, author, title, tune, text)
+        if not match:
+            return
+        target, changes = match
+        base, = self.db.execute("SELECT content_simp FROM poems WHERE id=?", (target,)).fetchone()
+        known = set(existing_readings(self.db, target, base))
+        for reading in readings(base, changes):
+            if reading in known:
+                continue
+            paragraph, start, end, char, alt = reading
+            insert(self.db, "poem_variants", id=stable("variant", target, reading), poem_id=target,
+                   granularity="INLINE", paragraph_index=paragraph, start_offset=start,
+                   end_offset=end, base_text=char, variant_text=alt, source_note=book + "异本")
+            self.added += 1
+        if not self.db.execute("""SELECT 1 FROM poem_collections pc JOIN collections c
+                                  ON c.id=pc.collection_id WHERE pc.poem_id=? AND c.name_simp=?""",
+                               (target, book)).fetchone():
+            self.corpus.link(target, [book], "SIMP")
+        # Existing bookmarks can still resolve the old full-package ID.
+        insert(self.db, "entity_redirects", old_id=pid, new_id=target, entity_type="POEM")
+        self.merged.append((pid, target, book, title, changes))
+        return target
+
+
 def extend(corpus):
     pack = poetry_pack(PACK)
     corpus.audit.packs[PACK] = pack
     db = corpus.db
+    editions = FullEditions(corpus)
     seen = {stable("body", tokens(body)) for body, in db.execute("SELECT content_simp FROM poems")}
     song = dict(db.execute("SELECT name_simp,primary_dynasty_id FROM authors WHERE primary_dynasty_id LIKE 'song%'"))
     with zipfile.ZipFile(fetch(pack, HERE / "output/cache")) as archive:
@@ -175,7 +301,11 @@ def extend(corpus):
                         identity, row = result
                         if identity not in seen:
                             before = len(corpus.poems)
-                            corpus.add(row)
+                            merged = corpus.add(row, editions=editions)
+                            if merged:
+                                seen.add(identity)
+                                reasons["merged_variant"] += 1
+                                continue
                             if len(corpus.poems) > before:
                                 seen.add(identity)
                                 reasons["accepted"] += 1
@@ -190,6 +320,55 @@ def extend(corpus):
             # Whole collections such as the Shi Jing are already in the core.
             if count != expected or not (reasons["accepted"] or reasons["duplicate_body"]):
                 raise ValueError(f"Incomplete input: {book}")
+        db.execute("INSERT INTO poetry_meta VALUES('merged_editions',?)",
+                   (json.dumps(editions.merged, ensure_ascii=False, separators=(",", ":")),))
+        print("merged_variant", len(editions.merged), "added_readings", editions.added, flush=True)
+
+
+def verify_editions(db, merged):
+    index = EditionIndex()
+    for row in db.execute(EDITION_ROWS):
+        match = index.match_or_add(*row)
+        if match:
+            raise ValueError(f"Unmerged editions: {row[0]}, {match[0]}")
+    redirects = set(db.execute("""SELECT old_id,new_id FROM main.entity_redirects WHERE entity_type='POEM'
+                                  EXCEPT SELECT old_id,new_id FROM core.entity_redirects"""))
+    expected = {}
+    for old, pid, book, title, changes in merged:
+        if ((old, pid) not in redirects or book not in BOOKS
+                or db.execute("SELECT 1 FROM poems WHERE id=?", (old,)).fetchone()):
+            raise ValueError(f"Invalid merged edition: {old}")
+        redirects.remove((old, pid))
+        row = db.execute("""SELECT p.content_simp,p.title_simp,p.cipai_id FROM poems p
+                            JOIN poem_collections pc ON pc.poem_id=p.id
+                            JOIN collections c ON pc.collection_id=c.id
+                            WHERE p.id=? AND c.name_simp=?""", (pid, book)).fetchone()
+        if not row:
+            raise ValueError(f"Missing original or collection: {pid} {book}")
+        text, original_title, tune = row
+        body = letters(text)
+        copy = list(body)
+        for i, alt in changes:
+            if not 0 <= i < len(body) or len(alt) != 1 or not alt.isalnum():
+                raise ValueError(f"Invalid edition character: {old}")
+            copy[i] = alt
+        edition = "".join(copy)
+        if (not changes or differences(body, edition) != list(map(tuple, changes))
+                or (title != original_title and (not tune or body[:6] != edition[:6]))):
+            raise ValueError(f"Invalid substitution positions: {old}")
+        known = set(existing_readings(db, pid, text, core=True))
+        for reading in readings(text, changes):
+            if reading not in known:
+                expected.setdefault((pid, *reading), book + "异本")
+    actual = db.execute("""SELECT poem_id,paragraph_index,start_offset,end_offset,base_text,variant_text,
+                                  source_note,granularity FROM main.poem_variants
+                           WHERE id NOT IN (SELECT id FROM core.poem_variants)""").fetchall()
+    for *reading, source, kind in actual:
+        if kind != "INLINE" or tuple(reading) not in expected or expected.pop(tuple(reading)) != source:
+            raise ValueError(f"Unexpected or duplicate reading: {reading}")
+    if expected or redirects or not merged:
+        raise ValueError("Incomplete edition evidence or variant coverage")
+    print("PASS editions, redirects, UTF-16 readings and sources", len(merged), len(actual), flush=True)
 
 
 def verify(path):
@@ -210,6 +389,7 @@ def verify(path):
         metadata = dict(db.execute("SELECT key,value FROM poetry_meta"))
         if json.loads(metadata["sources"]) != source_manifest():
             raise ValueError("Poetry sources differ from R7 registry")
+        verify_editions(db, json.loads(metadata["merged_editions"]))
         verify_selections(db, full=True)
         selected = dict(db.execute("""SELECT name_simp,count(*) FROM collections b
                                      JOIN poem_collections c ON c.collection_id=b.id GROUP BY b.id"""))

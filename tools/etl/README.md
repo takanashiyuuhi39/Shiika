@@ -17,4 +17,12 @@ python -X utf8 tools/etl/build_full_poetry.py --verify
 
 `extract_commentaries.py` 从锁定版本复核[精选摘录](raw/classical_notes.json)。唐宋诗题注、诗后纪事按作者、篇名和正文开头连续十二字匹配。词集核对作者、词牌和开头，原书以“又”代词牌时要求作者和开头唯一。诗话节选核对卷次、原文起讫、作者、篇名及至少八个连续引文字。仅保留能唯一定位的条目，同卷同篇冲突时全部排除。精选摘录还须在全库中成立。全量构建重新匹配各书，逐书核对摘录摘要，并检查内置库每一行均原样保留。`--verify` 可离线复核全量包及摘要。
 
-`output/full_compliance_audit_summary.md` 汇总每个来源的收录和拒收数量，`output/full_anomalies_report.csv` 记录待复核条目。全量库与摘要输出到 `dist/poetry_full.db` 和 `dist/poetry_full.db.sha256`。两者均为本地分发产物，受 `.gitignore` 保护。构建后运行 `.\gradlew.bat :core:data:connectedDebugAndroidTest` 会用该包实测导入、查询和卸载回退。
+## 全量库异本归并
+
+全文哈希去重后，以简体作者、题名、去标点和空白后的字数筛选候选。词另按作者、规范词牌、正文前六字和字数检索。正文至少十字、等长、逐字相差一至三字且一致率不低于 88% 时，优先保留精选正本，其次保留先入库的正本。已归并的副本不参与下一轮比对，避免通过中间版本合并不同作品。
+
+校记以正本简体原段落中的 UTF-16 区间定位，已有校记覆盖的读法不重复写入。副本旧 ID 通过 `entity_redirects` 指向正本。全量库 `poetry_meta` 的 `merged_editions` 按副本保存旧 ID、正本 ID、书目、题名和差异列表。差异位置从零开始，按去标点和空白后的字符计数，仅供复核底本。评注匹配逐一还原有出处的异本，按正本 ID 计数，多个独立正本命中时仍放弃匹配。
+
+`output/full_compliance_audit_summary.md` 分列收录、归并和拒收数量，`output/full_anomalies_report.csv` 的 `merged_variant` 行记录异本来源和正本 ID。`--verify` 重扫全库，核对剩余近似副本、旧 ID 跳转、校记位置、读法和书目。
+
+全量库与摘要输出到 `dist/poetry_full.db` 和 `dist/poetry_full.db.sha256`。两者均为本地分发产物，受 `.gitignore` 保护。构建后运行 `.\gradlew.bat :core:data:connectedDebugAndroidTest` 会用该包实测导入、查询和卸载回退。

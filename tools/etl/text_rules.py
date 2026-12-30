@@ -38,6 +38,11 @@ def pair(text, script):
     return text, "".join(parts)
 
 
+def letters(text):
+    """Keep code points in the simplified edition, without punctuation or spacing."""
+    return "".join(c for c in text if c.isalnum())
+
+
 def tokens(text):
     return " ".join(SEARCH.get(c, c) for c in text if c.isalnum())
 

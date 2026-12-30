@@ -9,10 +9,11 @@ from contextlib import closing, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from build_core_db import build
+from build_core_db import Corpus, build, create_schema, stable
 from compliance import REGISTRY, dictionary_packs, registered_packs
-from build_full_poetry import normalize, qu_metadata
-from extract_commentaries import SOURCES, checked_selections, reviewed_core, unique_quote
+from build_full_poetry import EditionIndex, FullEditions, differences, normalize, qu_metadata, verify_editions
+from extract_commentaries import (SOURCES, checked_selections, extract, merged_witnesses,
+                                 reviewed_core, unique_quote)
 from poetry_sources import PREFACES, poetry_pack, reviewed_prefaces
 from build_full_dict import EXPECTED, idioms, revised
 from build_seed_dict import OUTPUT as SEED
@@ -21,6 +22,109 @@ from build_seed_dict import OUTPUT as SEED
 def poem(key, **fields):
     return dict({"source_pack": "shiika-sample", "source_id": key, "author": "测试",
                  "dynasty": "唐", "title": key, "paragraphs": ["测试文本，仅供检查。"]}, **fields)
+
+
+class EditionTest(unittest.TestCase):
+    def test_equal_length_minimum_and_exact_ratio(self):
+        for length, changed, accepted in [(9, 1, False), (10, 1, True), (10, 2, False),
+                                          (16, 2, False), (17, 2, True), (24, 3, False),
+                                          (25, 3, True), (60, 4, False), (12, 0, False)]:
+            with self.subTest(length=length, changed=changed):
+                base = "甲" * length
+                copy = "乙" * changed + base[changed:]
+                self.assertEqual(accepted, bool(differences(base, copy)))
+        self.assertFalse(differences("甲" * 20, "甲" * 21))
+
+    def test_author_title_and_cipai_opening_are_independent_keys(self):
+        index = EditionIndex()
+        body = "春江花月夜长风吹又生"
+        copy = body[:-1] + "青"
+        self.assertIsNone(index.match_or_add("core", "甲", "题一", "同调", body))
+        self.assertIsNone(index.match_or_add("other", "乙", "题一", "同调", copy))
+        self.assertIsNone(index.match_or_add("tune", "甲", "题二", "异调", copy))
+        self.assertIsNone(index.match_or_add("opening", "甲", "题三", "同调", "秋" + body[1:]))
+        self.assertEqual(("core", [(9, "青")]),
+                         index.match_or_add("alias", "甲", "题二", "同调", "春江，花月夜 长风吹又青"))
+        self.assertEqual("core", index.match_or_add("same", "甲", "题一", None, copy)[0])
+
+    def test_different_works_and_non_transitive_variants(self):
+        index = EditionIndex()
+        def add(pid, text):
+            return index.match_or_add(pid, "作者", "同题", None, text)
+        self.assertIsNone(add("first", "甲" * 10))
+        self.assertEqual("first", add("second", "乙" + "甲" * 9)[0])
+        self.assertIsNone(add("third", "乙乙" + "甲" * 8))
+        self.assertIsNone(add("fourth", "甲" * 11))
+        self.assertEqual("first", add("fifth", "甲乙" + "甲" * 8)[0])
+
+    def test_variants_redirects_and_exact_witnesses(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            create_schema(db)
+            report = io.StringIO()
+            corpus = Corpus(db, 1955, csv.writer(report))
+            corpus.add(poem("original", title="同题", paragraphs=["甲乙丙丁，", "𠮷，戊己庚辛壬癸子丑寅卯辰巳午未申"]))
+            pid = stable("poem", "original")
+            editions = FullEditions(corpus)
+            for key, first, last in [("a", "春", "申"), ("b", "春", "秋")]:
+                row = poem(key, title="同题", paragraphs=["甲乙丙丁𠮷" + first + "己庚辛壬癸子丑寅卯辰巳午未" + last],
+                           collections=["全唐诗"])
+                self.assertEqual(pid, corpus.add(row, editions=editions))
+            self.assertEqual(2, report.getvalue().count("merged_variant"))
+            self.assertEqual(2, corpus.audit.totals["shiika-sample"]["merged_variant"])
+            self.assertEqual(2, editions.added)
+            self.assertEqual([(pid, 1, 3, 4, "戊", "春", "全唐诗异本")], db.execute("""
+                SELECT poem_id,paragraph_index,start_offset,end_offset,base_text,variant_text,source_note
+                FROM poem_variants WHERE variant_text='春'""").fetchall())
+            self.assertEqual([(pid,)], db.execute("SELECT poem_id FROM poem_collections").fetchall())
+            self.assertEqual([(pid,)], db.execute("SELECT poem_id FROM poem_fts").fetchall())
+            self.assertEqual([(pid,), (pid,)], db.execute("SELECT new_id FROM entity_redirects").fetchall())
+            db.execute("CREATE TABLE poetry_meta(key,value)")
+            db.execute("INSERT INTO poetry_meta VALUES('merged_editions',?)", (json.dumps(editions.merged),))
+            copies = list(merged_witnesses(db))
+            self.assertEqual(pid, unique_quote(db, "测试", "同题", "甲乙丙丁𠮷春己庚", copies))
+            self.assertIsNone(unique_quote(db, "测试", "同题", "甲乙丙丁𠮷戊己庚辛壬癸子丑寅卯辰巳午未秋", copies))
+            # Two copies with the same opening should identify a single original.
+            with patch("extract_commentaries.SOURCES", ("kr4h0140",)), \
+                    patch("extract_commentaries.volumes", return_value=[(1, [])]), \
+                    patch("extract_commentaries.headings", return_value=[
+                        ("测试", "同题", "甲乙丙丁𠮷春己庚辛壬癸子", "题注")]):
+                self.assertEqual([[pid, 1, "题注"]], extract(db)["kr4h0140"])
+                corpus.add(poem("independent", title="同题", paragraphs=["甲乙丙丁𠮷春己庚辛壬癸子别篇"]))
+                self.assertEqual([], extract(db)["kr4h0140"])
+
+    def test_preexisting_phrase_covers_single_character_reading(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            create_schema(db)
+            corpus = Corpus(db, 1955, csv.writer(io.StringIO()))
+            corpus.add(poem("original", title="原题", paragraphs=["甲乙丙丁戊己庚辛壬癸"],
+                            variants=[dict(granularity="INLINE", paragraph_index=0, start_offset=8,
+                                           end_offset=10, base_text="壬癸", variant_text="壬月")]))
+            editions = FullEditions(corpus)
+            corpus.add(poem("copy", title="原题", paragraphs=["甲乙丙丁戊己庚辛壬月"],
+                            collections=["全唐诗"]), editions=editions)
+            self.assertEqual(1, len(editions.merged))
+            self.assertEqual(0, editions.added)
+
+    def test_offline_verifier_rejects_shifted_readings_and_duplicate_poems(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            create_schema(db)
+            corpus = Corpus(db, 1955, csv.writer(io.StringIO()))
+            corpus.add(poem("first", title="同题", paragraphs=["甲乙丙丁戊己庚辛壬癸"]))
+            db.execute("ATTACH ':memory:' AS core")
+            for table in ("entity_redirects", "poem_variants"):
+                db.execute(f"CREATE TABLE core.{table} AS SELECT * FROM main.{table}")
+            editions = FullEditions(corpus)
+            copy = poem("copy", title="同题", paragraphs=["甲乙丙丁戊己庚辛壬月"], collections=["全唐诗"])
+            corpus.add(copy, editions=editions)
+            merged = json.loads(json.dumps(editions.merged))
+            with redirect_stdout(io.StringIO()):
+                verify_editions(db, merged)
+            db.execute("UPDATE poem_variants SET start_offset=0")
+            with self.assertRaisesRegex(ValueError, "reading"):
+                verify_editions(db, merged)
+            corpus.add(dict(copy, source_id="another"))
+            with self.assertRaisesRegex(ValueError, "Unmerged"):
+                verify_editions(db, merged)
 
 
 class ComplianceTest(unittest.TestCase):

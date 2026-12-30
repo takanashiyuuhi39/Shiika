@@ -142,14 +142,18 @@ class Audit:
 
         total = sum(c["input"] for c in self.totals.values())
         accepted = sum(c["accepted"] for c in self.totals.values())
-        assert total == accepted + sum(self.reasons.values())
+        merged = sum(c["merged_variant"] for c in self.totals.values())
+        rejected = sum(self.reasons.values())
+        assert total == accepted + merged + rejected
+        merge_summary = f"，归并异本 {merged}" if merged else ""
         lines = [
             "# 拾叶语料合规审计", "",
-            f"总输入 {total}，入库 {accepted}，拒收 {total - accepted}。近代诗 {len(self.modern)} 首。",
+            f"总输入 {total}，入库 {accepted}{merge_summary}，拒收 {rejected}。近代诗 {len(self.modern)} 首。",
             f"作者卒年上限 {min(cutoff, MAX_DEATH_YEAR)}，创作年上限 1949。", "",
             "## 按来源统计", "",
-            *table(["source_pack", "输入", "入库", "拒收"],
-                   ((k or "（缺失）", c["input"], c["accepted"], c["input"] - c["accepted"])
+            *table(["source_pack", "输入", "入库", "merged_variant", "拒收"],
+                   ((k or "（缺失）", c["input"], c["accepted"], c["merged_variant"],
+                     c["input"] - c["accepted"] - c["merged_variant"])
                     for k, c in sorted(self.totals.items()))),
             "## 拒收原因（每条记首个原因）", "",
             *table(["原因", "条数"], sorted(self.reasons.items()) or [("无", 0)]),

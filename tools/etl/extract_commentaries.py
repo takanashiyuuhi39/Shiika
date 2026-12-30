@@ -5,11 +5,12 @@ import sqlite3
 import zipfile
 from collections import Counter, defaultdict
 from contextlib import closing
+from itertools import chain
 
 from compliance import fetch
 from import_curated_corpus import digest
 from poetry_sources import canonical, poetry_pack
-from text_rules import HERE, ROOT, pair, tokens
+from text_rules import HERE, ROOT, letters, pair, tokens
 
 CORE_EXTRACT = HERE / "raw/classical_notes.json"
 CI = {"kr4j0005": "苏轼", "kr4j0027": "李清照", "kr4j0040": "辛弃疾", "kr4j0047": "姜夔"}
@@ -143,18 +144,40 @@ def headings(key, lines):
             yield fold(author), fold(title), opening, note
 
 
-def unique_quote(db, author, title, quote):
+def merged_witnesses(db):
+    # Replay each attested edition separately. Never combine readings from
+    # different copies to manufacture a matching opening or quotation.
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='poetry_meta'").fetchone():
+        return
+    row = db.execute("SELECT value FROM poetry_meta WHERE key='merged_editions'").fetchone()
+    if not row:
+        return
+    for _, pid, _, title, changes in json.loads(row[0]):
+        author, body, form, dynasty = db.execute("""
+            SELECT a.name_simp,p.content_simp,p.form_category,p.dynasty_id
+            FROM poems p JOIN authors a ON a.id=p.author_id WHERE p.id=?""", (pid,)).fetchone()
+        if dynasty in ("tang", "song", "song_north", "song_south"):
+            copy = list(letters(body))
+            for index, char in changes:
+                copy[index] = char
+            yield pid, author, title, "".join(copy), form
+
+
+def unique_quote(db, author, title, quote, witnesses=()):
     if len(quote) < 8:
         return None
-    matches = [key for key, body in db.execute("""
+    originals = db.execute("""
         SELECT p.id,p.content_simp FROM authors a JOIN poems p ON a.id=p.author_id
-        WHERE a.name_simp=? AND p.title_simp=?""", (author, title)) if quote in fold(body)]
-    return matches[0] if len(matches) == 1 else None
+        WHERE a.name_simp=? AND p.title_simp=?""", (author, title))
+    copies = ((pid, body) for pid, name, work, body, _ in witnesses if (name, work) == (author, title))
+    matches = {key for key, body in chain(originals, copies) if quote in fold(body)}
+    return matches.pop() if len(matches) == 1 else None
 
 
 def extract(db):
     # Index candidate passages, not all 300k+ poem bodies.
     result = {key: [] for key in SOURCES}
+    witnesses = list(merged_witnesses(db))
     lookup = defaultdict(list)
     for key in SOURCES:
         for volume, lines in volumes(poetry_pack(key)):
@@ -169,28 +192,29 @@ def extract(db):
                     text = raw[i:raw.index(end, i) + len(end)]
                     if len(text) > 400 or quote not in fold(text):
                         raise ValueError((key, vol, quote))
-                    target = unique_quote(db, author, title, quote)
+                    target = unique_quote(db, author, title, quote, witnesses)
                     if target:
                         result[key].append([target, volume, text])
             else:
                 for author, title, opening, note in headings(key, lines):
                     lookup[author, opening].append((key, volume, title, note))
 
-    hits = defaultdict(list)
-    for pid, name, title, intro, form in db.execute("""
+    hits = defaultdict(set)
+    originals = db.execute("""
             SELECT p.id,a.name_simp,p.title_simp,substr(p.content_simp,1,40),p.form_category
             FROM poems p JOIN authors a ON a.id=p.author_id
-            WHERE p.dynasty_id IN ('tang','song','song_north','song_south')"""):
+            WHERE p.dynasty_id IN ('tang','song','song_north','song_south')""")
+    for pid, name, title, intro, form in chain(originals, witnesses):
         for key, vol, heading, note in lookup.get((fold(name), fold(intro)[:12]), ()):
             if key in CI:
                 if form != "CI" or heading not in ("又", fold(title.split("·")[0])):
                     continue
             elif form != "SHI" or fold(title) != heading:
                 continue
-            hits[key, vol, heading, note, fold(name), fold(intro)[:12]].append(pid)
+            hits[key, vol, heading, note, fold(name), fold(intro)[:12]].add(pid)
     for (key, vol, _, note, *_), ids in hits.items():
         if len(ids) == 1:
-            result[key].append([ids[0], vol, note])
+            result[key].append([ids.pop(), vol, note])
     # Conflicting attributions for the same work in one volume need manual review.
     for key, rows in result.items():
         counts = Counter((pid, volume) for pid, volume, _ in rows)

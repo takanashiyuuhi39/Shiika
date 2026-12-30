@@ -139,7 +139,7 @@ class Corpus:
             names.append(name)
         return names
 
-    def add(self, raw):
+    def add(self, raw, *, editions=None):
         source = identifier(raw.get("source_id"))
         key = self.registry["poems"].get(source, stable("poem", source))
         row = {**raw, **self.patch["poems"].get(key, {})}
@@ -221,6 +221,13 @@ class Corpus:
             if row["source_pack"] == "chinese-poetry-full":
                 return reject("utf16_width_changed")
             raise ValueError(f"{source}: conversion changed UTF-16 offsets")
+        # Compare only admitted, parsed text, in exactly the script stored by Room.
+        if editions is not None:
+            target = editions.consider(key, author_key[1], title, tune, content, row["collections"][0])
+            if target:
+                self.audit.totals[row["source_pack"]]["merged_variant"] += 1
+                warn("merged_variant", f"{row['collections'][0]} -> {target}")
+                return target
         self.deaths.setdefault(author_key, str(row.get("death_year")))
         author_id = self.author(row, epoch, script)
         # The full importer indexes normalized bodies instead of quadratic author scans.
