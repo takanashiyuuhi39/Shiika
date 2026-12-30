@@ -414,8 +414,8 @@ internal fun SettingsScreenContent(
                             Text(
                                 text = bi(
                                     isTrad,
-                                    "导出或合并收藏夹、书签、摘抄与批注，不会影响离线诗库。",
-                                    "導出或合併收藏夾、書籤、摘抄與批註，不會影響離線詩庫。",
+                                    "导出或合并收藏夹、书签、摘抄与笔记，不会影响离线诗库。",
+                                    "導出或合併收藏夾、書籤、摘抄與筆記，不會影響離線詩庫。",
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -706,8 +706,8 @@ internal fun SettingsScreenContent(
                 Text(
                     bi(
                         isTrad,
-                        "卸载后将自动回退至内置基础库，不会删除您的收藏、摘抄与批注。",
-                        "卸載後將自動回退至內置基礎庫，不會刪除您的收藏、摘抄與批註。",
+                        "卸载后将自动回退至内置基础库，不会删除您的收藏、摘抄与笔记。",
+                        "卸載後將自動回退至內置基礎庫，不會刪除您的收藏、摘抄與筆記。",
                     ),
                 )
             },

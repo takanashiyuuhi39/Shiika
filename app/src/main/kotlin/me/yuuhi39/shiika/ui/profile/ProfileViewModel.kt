@@ -75,6 +75,12 @@ class ProfileViewModel @Inject constructor(
     private val _notices = MutableSharedFlow<ProfileNotice>(extraBufferCapacity = 4)
     val notices: SharedFlow<ProfileNotice> = _notices.asSharedFlow()
 
+    init {
+        viewModelScope.launch {
+            libraryRepository.ensureDefaultFolders()
+        }
+    }
+
     fun resolveFontDisplayName(fontId: String, isTrad: Boolean): String {
         if (fontId == "default" || fontId.isBlank()) {
             return bi(isTrad, "霞鹜文楷", "霞鶩文楷")

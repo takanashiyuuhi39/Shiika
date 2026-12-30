@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dagger.hilt.android.EntryPointAccessors
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -23,13 +24,9 @@ import me.yuuhi39.shiika.data.AppUpdateChecker
 import me.yuuhi39.shiika.data.Creation
 import me.yuuhi39.shiika.data.CreationKind
 import me.yuuhi39.shiika.data.CustomFontManager
-import me.yuuhi39.shiika.data.DatabaseFactory
 import me.yuuhi39.shiika.data.DictionaryStatus
 import me.yuuhi39.shiika.data.FeaturedLineDetail
-import me.yuuhi39.shiika.data.GuestAuthProvider
 import me.yuuhi39.shiika.data.LocalPrivacyConsentManager
-import me.yuuhi39.shiika.data.LocalReferenceLookupRepository
-import me.yuuhi39.shiika.data.LocalUserLibraryRepository
 import me.yuuhi39.shiika.data.OfflinePackManager
 import me.yuuhi39.shiika.data.PackState
 import me.yuuhi39.shiika.data.PackType
@@ -73,6 +70,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+
+internal fun testEntryPoint(): ShiikaAppEntryPoint =
+    EntryPointAccessors.fromApplication(
+        InstrumentationRegistry.getInstrumentation().targetContext.applicationContext,
+        ShiikaAppEntryPoint::class.java,
+    )
 
 @RunWith(AndroidJUnit4::class)
 class Phase5BAppTest {
@@ -416,133 +419,128 @@ class Phase5BAppTest {
     @Test
     fun creationCrudSoftDeleteProsodyAssistAndShareCard() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        DatabaseFactory(context).use { factory ->
-            val library = LocalUserLibraryRepository(factory, GuestAuthProvider)
-            val poem = Creation(
-                kind = CreationKind.POEM,
-                title = "秋夜试笔",
-                content = "银烛秋光冷画屏，轻罗小扇扑流萤。\n天阶夜色凉如水，卧看牵牛织女星。",
-                rhymeSystem = RhymeSystem.PINGSHUI.name,
-            )
-            val essay = Creation(
-                kind = CreationKind.ESSAY,
-                title = "读秋夕记",
-                content = "短章清丽，含蓄隽永。",
-                linkedPoemId = "poem:tang:du_mu:qiu_xi",
-            )
-            assertTrue(library.saveCreation(poem))
-            assertTrue(library.saveCreation(essay))
+        val library = testEntryPoint().userLibraryRepository()
+        val poem = Creation(
+            kind = CreationKind.POEM,
+            title = "秋夜试笔",
+            content = "银烛秋光冷画屏，轻罗小扇扑流萤。\n天阶夜色凉如水，卧看牵牛织女星。",
+            rhymeSystem = RhymeSystem.PINGSHUI.name,
+        )
+        val essay = Creation(
+            kind = CreationKind.ESSAY,
+            title = "读秋夕记",
+            content = "短章清丽，含蓄隽永。",
+            linkedPoemId = "poem:tang:du_mu:qiu_xi",
+        )
+        assertTrue(library.saveCreation(poem))
+        assertTrue(library.saveCreation(essay))
 
+        try {
+            assertTrue(library.observeCreations(CreationKind.POEM).first().any { it.id == poem.id })
+            assertTrue(library.observeCreations(CreationKind.ESSAY).first().any { it.id == essay.id })
+            assertTrue(library.observeCreations(null).first().size >= 2)
+
+            // Update existing creation
+            assertTrue(library.saveCreation(poem.copy(title = "秋夜试笔（改）")))
+            assertEquals("秋夜试笔（改）", library.creation(poem.id)?.title)
+
+            // Prosody assist on user poem
+            val analysis = ProsodyEngine.analyze(poem.content, system = RhymeSystem.PINGSHUI)
+            assertEquals("七言绝句·仄起首句入韵", analysis.detectedForm)
+            assertEquals(listOf("下平九青"), analysis.dominantRhymeGroups)
+
+            // Share card export for user poem
+            val req = ShareCardRequest(
+                title = "秋夜试笔（改）",
+                dynasty = "",
+                author = "自题",
+                bodyText = poem.content,
+                isExcerpt = false,
+                isTrad = false,
+            )
+            val typeface = ShareCardRenderer.loadWenKaiTypeface(context)
+            val pages = ShareCardRenderer.paginate(req, ShareCardTemplate.VERTICAL_3_4, typeface)
+            assertEquals(1, pages.size)
+            val bmp = ShareCardRenderer.renderPageBitmap(
+                req, pages[0], 0, 1, ShareCardTemplate.VERTICAL_3_4,
+                ShareCardPalette.forCssTheme("xuan_paper"), typeface, scale = 0.5f,
+            )
             try {
-                assertTrue(library.observeCreations(CreationKind.POEM).first().any { it.id == poem.id })
-                assertTrue(library.observeCreations(CreationKind.ESSAY).first().any { it.id == essay.id })
-                assertTrue(library.observeCreations(null).first().size >= 2)
-
-                // Update existing creation
-                assertTrue(library.saveCreation(poem.copy(title = "秋夜试笔（改）")))
-                assertEquals("秋夜试笔（改）", library.creation(poem.id)?.title)
-
-                // Prosody assist on user poem
-                val analysis = ProsodyEngine.analyze(poem.content, system = RhymeSystem.PINGSHUI)
-                assertEquals("七言绝句·仄起首句入韵", analysis.detectedForm)
-                assertEquals(listOf("下平九青"), analysis.dominantRhymeGroups)
-
-                // Share card export for user poem
-                val req = ShareCardRequest(
-                    title = "秋夜试笔（改）",
-                    dynasty = "",
-                    author = "自题",
-                    bodyText = poem.content,
-                    isExcerpt = false,
-                    isTrad = false,
-                )
-                val typeface = ShareCardRenderer.loadWenKaiTypeface(context)
-                val pages = ShareCardRenderer.paginate(req, ShareCardTemplate.VERTICAL_3_4, typeface)
-                assertEquals(1, pages.size)
-                val bmp = ShareCardRenderer.renderPageBitmap(
-                    req, pages[0], 0, 1, ShareCardTemplate.VERTICAL_3_4,
-                    ShareCardPalette.forCssTheme("xuan_paper"), typeface, scale = 0.5f,
-                )
-                try {
-                    assertTrue(bmp.width > 0 && bmp.height > 0)
-                } finally {
-                    bmp.recycle()
-                }
+                assertTrue(bmp.width > 0 && bmp.height > 0)
             } finally {
-                // Soft-delete both creations and verify they disappear from queries.
-                assertTrue(library.deleteCreation(poem.id))
-                assertTrue(library.deleteCreation(essay.id))
-                assertNull(library.creation(poem.id))
-                assertNull(library.creation(essay.id))
-                assertFalse(library.observeCreations(null).first().any { it.id == poem.id || it.id == essay.id })
+                bmp.recycle()
             }
+        } finally {
+            // Soft-delete both creations and verify they disappear from queries.
+            assertTrue(library.deleteCreation(poem.id))
+            assertTrue(library.deleteCreation(essay.id))
+            assertNull(library.creation(poem.id))
+            assertNull(library.creation(essay.id))
+            assertFalse(library.observeCreations(null).first().any { it.id == poem.id || it.id == essay.id })
         }
     }
 
     @Test
     fun multiReferenceLookupCoversDictionaryRhymesAuthorsCipaiAndSeedPrompt() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        DatabaseFactory(context).use { factory ->
-            val repo = LocalReferenceLookupRepository(factory)
+        val repo = testEntryPoint().referenceLookupRepository()
 
-            val authorState = executeReferenceLookup(repo, "東坡")
-            assertNotNull(authorState.reference)
-            assertTrue(authorState.reference!!.authors.any { it.author.nameSimp == "苏轼" })
-            assertEquals(listOf("東", "坡"), authorState.rhymeChars)
-            assertEquals(RhymeSystem.entries, authorState.rhymeLookups.map { it.system })
+        val authorState = executeReferenceLookup(repo, "東坡")
+        assertNotNull(authorState.reference)
+        assertTrue(authorState.reference!!.authors.any { it.author.nameSimp == "苏轼" })
+        assertEquals(listOf("東", "坡"), authorState.rhymeChars)
+        assertEquals(RhymeSystem.entries, authorState.rhymeLookups.map { it.system })
 
-            val cipaiState = executeReferenceLookup(repo, "憶仙姿")
-            assertTrue(cipaiState.reference!!.cipai.any { it.cipai.canonicalNameSimp == "如梦令" })
+        val cipaiState = executeReferenceLookup(repo, "憶仙姿")
+        assertTrue(cipaiState.reference!!.cipai.any { it.cipai.canonicalNameSimp == "如梦令" })
 
-            val windState = executeReferenceLookup(repo, "風")
-            assertTrue(windState.reference!!.dictionary.moedictEntries.isNotEmpty())
-            assertTrue(windState.reference!!.dictionary.kangxiEntries.isNotEmpty())
-            assertEquals(3, windState.rhymeLookups.size)
+        val windState = executeReferenceLookup(repo, "風")
+        assertTrue(windState.reference!!.dictionary.moedictEntries.isNotEmpty())
+        assertTrue(windState.reference!!.dictionary.kangxiEntries.isNotEmpty())
+        assertEquals(3, windState.rhymeLookups.size)
 
-            val polyState = executeReferenceLookup(repo, "長")
-            assertTrue(polyState.rhymeLookups.any { it.isPolyphonic })
+        val polyState = executeReferenceLookup(repo, "長")
+        assertTrue(polyState.rhymeLookups.any { it.isPolyphonic })
 
-            val moonState = executeReferenceLookup(repo, "明月")
-            assertEquals(listOf("明", "月"), moonState.rhymeChars)
-            assertEquals("明", moonState.selectedRhymeChar)
+        val moonState = executeReferenceLookup(repo, "明月")
+        assertEquals(listOf("明", "月"), moonState.rhymeChars)
+        assertEquals("明", moonState.selectedRhymeChar)
 
-            val missState = executeReferenceLookup(repo, "不存在的罕见词")
-            assertEquals(DictionaryStatus.INSTALLED_SEED, missState.reference!!.dictionary.status)
+        val missState = executeReferenceLookup(repo, "不存在的罕见词")
+        assertEquals(DictionaryStatus.INSTALLED_SEED, missState.reference!!.dictionary.status)
 
-            // Render DictionarySheet across all 3 themes.
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                val themeState = mutableStateOf("xuan_paper")
-                val composeRef = AtomicReference<ComposeView>()
-                scenario.onActivity { activity ->
-                    val cv = ComposeView(activity).apply {
-                        setContent {
-                            ShiikaTheme(themeKey = themeState.value) {
-                                DictionarySheet(
-                                    state = windState,
-                                    isTrad = false,
-                                    onDismiss = {},
-                                    onSelectRhymeChar = {},
-                                    onAuthorClick = {},
-                                    onCipaiClick = {},
-                                    onOpenPackManager = {},
-                                )
-                            }
+        // Render DictionarySheet across all 3 themes.
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val themeState = mutableStateOf("xuan_paper")
+            val composeRef = AtomicReference<ComposeView>()
+            scenario.onActivity { activity ->
+                val cv = ComposeView(activity).apply {
+                    setContent {
+                        ShiikaTheme(themeKey = themeState.value) {
+                            DictionarySheet(
+                                state = windState,
+                                isTrad = false,
+                                onDismiss = {},
+                                onSelectRhymeChar = {},
+                                onAuthorClick = {},
+                                onCipaiClick = {},
+                                onOpenPackManager = {},
+                            )
                         }
                     }
-                    activity.addContentView(cv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                    composeRef.set(cv)
                 }
-                try {
-                    for (theme in listOf("xuan_paper", "eye_care", "dark")) {
-                        instrumentation.runOnMainSync { themeState.value = theme }
-                        instrumentation.waitForIdleSync()
-                    }
-                } finally {
-                    scenario.onActivity {
-                        val cv = composeRef.get()
-                        (cv?.parent as? ViewGroup)?.removeView(cv)
-                    }
+                activity.addContentView(cv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                composeRef.set(cv)
+            }
+            try {
+                for (theme in listOf("xuan_paper", "eye_care", "dark")) {
+                    instrumentation.runOnMainSync { themeState.value = theme }
+                    instrumentation.waitForIdleSync()
+                }
+            } finally {
+                scenario.onActivity {
+                    val cv = composeRef.get()
+                    (cv?.parent as? ViewGroup)?.removeView(cv)
                 }
             }
         }
@@ -551,8 +549,9 @@ class Phase5BAppTest {
     @Test
     fun profileUpdateCheckIsManualOnlyAndNewScreensRenderAcrossThreeThemes() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val entry = testEntryPoint()
         val privacy = LocalPrivacyConsentManager()
-        val fontManager = CustomFontManager(context)
+        val fontManager = entry.customFontManager()
         val prefs = ReaderPreferencesRepository(context)
         val uncaught = AtomicReference<Throwable?>()
         val prevHandler = Thread.getDefaultUncaughtExceptionHandler()
@@ -562,32 +561,29 @@ class Phase5BAppTest {
         }
 
         try {
-            DatabaseFactory(context).use { factory ->
-                val library = LocalUserLibraryRepository(factory, GuestAuthProvider)
-                val vm = ProfileViewModel(
-                    libraryRepository = library,
-                    offlinePackManager = OfflinePackManager(factory, privacy),
-                    customFontManager = fontManager,
-                    prefsRepository = prefs,
-                    privacyConsentManager = privacy,
-                    appUpdateChecker = AppUpdateChecker(privacy),
-                )
-                try {
-                    // No automatic check on init; manual check without consent must require consent without network.
-                    assertFalse(vm.checkingUpdate.value)
-                    assertNull(vm.updateAvailable.value)
-                    val notice = withTimeout(5_000) {
-                        val deferred = async(start = CoroutineStart.UNDISPATCHED) { vm.notices.first() }
-                        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                            vm.checkForUpdate(BuildConfig.VERSION_NAME, isTrad = false)
-                        }
-                        deferred.await()
+            val vm = ProfileViewModel(
+                libraryRepository = entry.userLibraryRepository(),
+                offlinePackManager = OfflinePackManager(entry.databaseFactory(), privacy),
+                customFontManager = fontManager,
+                prefsRepository = prefs,
+                privacyConsentManager = privacy,
+                appUpdateChecker = AppUpdateChecker(privacy),
+            )
+            try {
+                // No automatic check on init; manual check without consent must require consent without network.
+                assertFalse(vm.checkingUpdate.value)
+                assertNull(vm.updateAvailable.value)
+                val notice = withTimeout(5_000) {
+                    val deferred = async(start = CoroutineStart.UNDISPATCHED) { vm.notices.first() }
+                    InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                        vm.checkForUpdate(BuildConfig.VERSION_NAME, isTrad = false)
                     }
-                    assertTrue(notice.needsConsent)
-                    assertFalse(vm.checkingUpdate.value)
-                } finally {
-                    vm.viewModelScope.cancel()
+                    deferred.await()
                 }
+                assertTrue(notice.needsConsent)
+                assertFalse(vm.checkingUpdate.value)
+            } finally {
+                vm.viewModelScope.cancel()
             }
 
             // Render all new screens across xuan_paper / eye_care / dark.

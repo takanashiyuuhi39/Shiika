@@ -47,8 +47,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -138,7 +140,7 @@ fun PoemReaderScreen(
     var showAppearanceSheet by remember { mutableStateOf(false) }
     var showProsodySheet by remember { mutableStateOf(false) }
     var showBookmarkSheet by remember { mutableStateOf(false) }
-    var showVariantsSheet by remember { mutableStateOf(false) }
+    var showCommentarySheet by remember { mutableStateOf(false) }
     var showNotesExcerptsSheet by remember { mutableStateOf(false) }
     var shareCardRequest by remember { mutableStateOf<ShareCardRequest?>(null) }
     var activeVariant by remember { mutableStateOf<PoemVariant?>(null) }
@@ -173,6 +175,9 @@ fun PoemReaderScreen(
     }
 
     val detail = uiState.detail
+    val commentarySections = remember(detail, isTrad) {
+        detail?.let { buildPoemCommentarySections(it, isTrad) }
+    }
     val isBookmarked = poemBookmarks.isNotEmpty()
     val bookmarkedFolderIds = remember(poemBookmarks) {
         poemBookmarks.mapTo(HashSet()) { it.folderId }
@@ -367,7 +372,23 @@ fun PoemReaderScreen(
                                     .fillMaxHeight()
                                     .clickable {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        showBookmarkSheet = true
+                                        if (isBookmarked) {
+                                            showBookmarkSheet = true
+                                        } else {
+                                            viewModel.quickBookmarkToDefault {
+                                                scope.launch {
+                                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                                    val result = snackbarHostState.showSnackbar(
+                                                        message = bi(isTrad, "已放入默认收藏夹", "已放入預設收藏夾"),
+                                                        actionLabel = bi(isTrad, "修改", "修改"),
+                                                        duration = SnackbarDuration.Long,
+                                                    )
+                                                    if (result == SnackbarResult.ActionPerformed) {
+                                                        showBookmarkSheet = true
+                                                    }
+                                                }
+                                            }
+                                        }
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -417,16 +438,16 @@ fun PoemReaderScreen(
                                     .fillMaxHeight()
                                     .clickable {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        showVariantsSheet = true
+                                        showCommentarySheet = true
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                val variantCount = detail.variants.size
+                                val commentaryCount = commentarySections?.totalCount ?: 0
                                 Text(
-                                    text = if (variantCount > 0) {
-                                        bi(isTrad, "校记（$variantCount）", "校記（$variantCount）")
+                                    text = if (commentaryCount > 0) {
+                                        bi(isTrad, "评注（$commentaryCount）", "評註（$commentaryCount）")
                                     } else {
-                                        bi(isTrad, "校记", "校記")
+                                        bi(isTrad, "评注", "評註")
                                     },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -444,9 +465,9 @@ fun PoemReaderScreen(
                                 val count = notes.size
                                 Text(
                                     text = if (count > 0) {
-                                        bi(isTrad, "批注（$count）", "批註（$count）")
+                                        bi(isTrad, "笔记（$count）", "筆記（$count）")
                                     } else {
-                                        bi(isTrad, "批注", "批註")
+                                        bi(isTrad, "笔记", "筆記")
                                     },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -698,7 +719,7 @@ fun PoemReaderScreen(
     pendingAnnotationAnchor?.let { anchor ->
         NoteEditorDialog(
             isTrad = isTrad,
-            title = bi(isTrad, "添加段落批注", "添加段落批註"),
+            title = bi(isTrad, "添加划词笔记", "添加劃詞筆記"),
             quotedText = anchor.quotedText,
             initialBody = "",
             showDelete = false,
@@ -707,7 +728,7 @@ fun PoemReaderScreen(
                 viewModel.addAnnotation(anchor, body)
                 pendingAnnotationAnchor = null
                 scope.launch {
-                    snackbarHostState.showSnackbar(bi(isTrad, "已保存批注", "已保存批註"))
+                    snackbarHostState.showSnackbar(bi(isTrad, "已保存笔记", "已保存筆記"))
                 }
             },
         )
@@ -717,7 +738,7 @@ fun PoemReaderScreen(
         NoteEditorDialog(
             isTrad = isTrad,
             title = if (note.noteType == NoteType.ANNOTATION) {
-                bi(isTrad, "编辑段落批注", "編輯段落批註")
+                bi(isTrad, "编辑划词笔记", "編輯劃詞筆記")
             } else {
                 bi(isTrad, "编辑整首笔记", "編輯整首筆記")
             },
@@ -763,11 +784,11 @@ fun PoemReaderScreen(
         )
     }
 
-    if (showVariantsSheet && detail != null) {
-        PoemVariantsSheet(
-            variants = detail.variants,
+    if (showCommentarySheet && commentarySections != null) {
+        PoemCommentarySheet(
+            sections = commentarySections,
             isTrad = isTrad,
-            onDismiss = { showVariantsSheet = false },
+            onDismiss = { showCommentarySheet = false },
         )
     }
 
@@ -939,7 +960,7 @@ private fun SelectionActionBar(
                     onClick = onExcerpt,
                 )
                 ActionBarButton(
-                    label = bi(isTrad, "批注", "批註"),
+                    label = bi(isTrad, "笔记", "筆記"),
                     enabled = canAnchor,
                     onClick = onAnnotate,
                 )
@@ -964,8 +985,8 @@ private fun SelectionActionBar(
                 Text(
                     text = bi(
                         isTrad,
-                        "跨段选区不支持摘抄与批注，仅支持分享",
-                        "跨段選區不支援摘抄與批註，僅支援分享",
+                        "跨段选区不支持摘抄与笔记，仅支持分享",
+                        "跨段選區不支援摘抄與筆記，僅支援分享",
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1036,7 +1057,7 @@ private fun PoemNotesExcerptsSheet(
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     SheetUnderlineTab(
-                        label = bi(isTrad, "笔记与批注", "筆記與批註"),
+                        label = bi(isTrad, "笔记", "筆記"),
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                     )
@@ -1075,7 +1096,7 @@ private fun PoemNotesExcerptsSheet(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = bi(isTrad, "暂无笔记或段落批注", "暫無筆記或段落批註"),
+                            text = bi(isTrad, "暂无整首笔记或划词笔记", "暫無整首筆記或劃詞筆記"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1105,7 +1126,7 @@ private fun PoemNotesExcerptsSheet(
                                             text = if (note.noteType == NoteType.WHOLE) {
                                                 bi(isTrad, "整首笔记", "整首筆記")
                                             } else {
-                                                bi(isTrad, "段落批注", "段落批註")
+                                                bi(isTrad, "划词笔记", "劃詞筆記")
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1269,107 +1290,5 @@ private fun SheetUnderlineTab(
                     else androidx.compose.ui.graphics.Color.Transparent,
                 ),
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PoemVariantsSheet(
-    variants: List<PoemVariant>,
-    isTrad: Boolean,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 200.dp, max = 520.dp)
-                .padding(bottom = 24.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = bi(isTrad, "异文校记", "異文校記"),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-
-            if (variants.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 44.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = bi(isTrad, "本篇暂无异文校记", "本篇暫無異文校記"),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(variants, key = { it.id }) { variant ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = bi(
-                                        isTrad,
-                                        "底本：${variant.baseText}",
-                                        "底本：${variant.baseText}",
-                                    ),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = bi(
-                                        isTrad,
-                                        "异文：${variant.variantText}",
-                                        "異文：${variant.variantText}",
-                                    ),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                variant.sourceNote?.takeIf { it.isNotBlank() }?.let { note ->
-                                    Text(
-                                        text = bi(isTrad, "说明：$note", "說明：$note"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }

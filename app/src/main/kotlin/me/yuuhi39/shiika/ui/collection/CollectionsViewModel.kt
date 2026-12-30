@@ -12,6 +12,7 @@ import me.yuuhi39.shiika.data.Folder
 import me.yuuhi39.shiika.data.FolderType
 import me.yuuhi39.shiika.data.FolderWithCount
 import me.yuuhi39.shiika.data.UserLibraryRepository
+import me.yuuhi39.shiika.data.isDefaultFolderId
 
 @HiltViewModel
 class CollectionsViewModel @Inject constructor(
@@ -19,6 +20,12 @@ class CollectionsViewModel @Inject constructor(
 ) : ViewModel() {
     val folders: StateFlow<List<FolderWithCount>> = libraryRepository.observeFolders()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        viewModelScope.launch {
+            libraryRepository.ensureDefaultFolders()
+        }
+    }
 
     fun createFolder(name: String, targetType: FolderType) {
         val trimmed = name.trim()
@@ -37,6 +44,7 @@ class CollectionsViewModel @Inject constructor(
     }
 
     fun deleteFolder(id: String) {
+        if (isDefaultFolderId(id)) return
         viewModelScope.launch {
             libraryRepository.deleteFolder(id)
         }

@@ -64,6 +64,7 @@ import me.yuuhi39.shiika.data.CreationKind
 import me.yuuhi39.shiika.data.CustomFontManager
 import me.yuuhi39.shiika.data.FormCategory
 import me.yuuhi39.shiika.data.PrivacyConsentManager
+import me.yuuhi39.shiika.data.UserLibraryRepository
 import me.yuuhi39.shiika.settings.GlobalAppearance
 import me.yuuhi39.shiika.settings.ReaderPreferencesRepository
 import me.yuuhi39.shiika.ui.author.AuthorDetailScreen
@@ -89,6 +90,7 @@ class AppSettingsViewModel @Inject constructor(
     private val prefsRepository: ReaderPreferencesRepository,
     private val privacyConsentManager: PrivacyConsentManager,
     private val customFontManager: CustomFontManager,
+    private val libraryRepository: UserLibraryRepository,
 ) : ViewModel() {
     val globalAppearance: StateFlow<GlobalAppearance> = prefsRepository.globalAppearance
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GlobalAppearance())
@@ -98,6 +100,9 @@ class AppSettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     init {
+        viewModelScope.launch {
+            libraryRepository.ensureDefaultFolders()
+        }
         viewModelScope.launch {
             prefsRepository.onlineWikiConsent.collect { allowed ->
                 privacyConsentManager.setConsent(allowed)

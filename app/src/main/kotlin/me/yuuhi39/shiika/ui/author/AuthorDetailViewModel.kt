@@ -86,6 +86,9 @@ class AuthorDetailViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            libraryRepository.ensureDefaultFolders()
+        }
+        viewModelScope.launch {
             val detail = poetryRepository.authorDetail(authorId)
             _uiState.value = AuthorDetailUiState(
                 loading = false,
@@ -130,6 +133,13 @@ class AuthorDetailViewModel @Inject constructor(
             prefsRepository.setOnlineWikiConsent(true)
             privacyConsentManager.setConsent(true)
             loadWiki(detail)
+        }
+    }
+
+    fun quickBookmarkToDefault(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            libraryRepository.quickBookmarkToDefault(BookmarkType.AUTHOR, canonicalAuthorId)
+            onDone()
         }
     }
 

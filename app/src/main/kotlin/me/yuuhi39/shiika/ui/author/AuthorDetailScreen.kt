@@ -26,6 +26,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,15 +40,19 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import kotlinx.coroutines.launch
 import me.yuuhi39.shiika.data.BookmarkType
 import me.yuuhi39.shiika.data.WikiSource
 import me.yuuhi39.shiika.ui.common.BookmarkFolderSheet
@@ -70,12 +78,16 @@ fun AuthorDetailScreen(
     val detail = state.detail
 
     var showBookmarkSheet by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     val isBookmarked = authorBookmarks.isNotEmpty()
     val bookmarkedFolderIds = remember(authorBookmarks) {
         authorBookmarks.mapTo(HashSet()) { it.folderId }
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -100,7 +112,26 @@ fun AuthorDetailScreen(
                 actions = {
                     if (detail != null) {
                         TextButton(
-                            onClick = { showBookmarkSheet = true },
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (isBookmarked) {
+                                    showBookmarkSheet = true
+                                } else {
+                                    viewModel.quickBookmarkToDefault {
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            val result = snackbarHostState.showSnackbar(
+                                                message = bi(isTrad, "已放入默认收藏夹", "已放入預設收藏夾"),
+                                                actionLabel = bi(isTrad, "修改", "修改"),
+                                                duration = SnackbarDuration.Long,
+                                            )
+                                            if (result == SnackbarResult.ActionPerformed) {
+                                                showBookmarkSheet = true
+                                            }
+                                        }
+                                    }
+                                }
+                            },
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
                             Text(

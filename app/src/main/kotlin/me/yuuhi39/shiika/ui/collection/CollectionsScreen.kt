@@ -47,15 +47,16 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import me.yuuhi39.shiika.data.Folder
 import me.yuuhi39.shiika.data.FolderType
 import me.yuuhi39.shiika.data.FolderWithCount
+import me.yuuhi39.shiika.data.isDefaultFolderId
 import me.yuuhi39.shiika.ui.common.CreateFolderDialog
 import me.yuuhi39.shiika.ui.common.DeleteConfirmDialog
 import me.yuuhi39.shiika.ui.common.RenameFolderDialog
 import me.yuuhi39.shiika.ui.common.bi
+import me.yuuhi39.shiika.ui.common.folderDisplayName
 import me.yuuhi39.shiika.ui.common.folderTypeLabel
 import me.yuuhi39.shiika.ui.theme.ResponsiveContentBox
 import me.yuuhi39.shiika.ui.theme.ShiikaThemeExtras
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CollectionsScreen(
     isTrad: Boolean,
@@ -64,6 +65,28 @@ fun CollectionsScreen(
     viewModel: CollectionsViewModel = hiltViewModel(),
 ) {
     val folders by viewModel.folders.collectAsState()
+    CollectionsScreenContent(
+        isTrad = isTrad,
+        folders = folders,
+        onBack = onBack,
+        onFolderClick = onFolderClick,
+        onCreateFolder = viewModel::createFolder,
+        onRenameFolder = viewModel::renameFolder,
+        onDeleteFolder = viewModel::deleteFolder,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CollectionsScreenContent(
+    isTrad: Boolean,
+    folders: List<FolderWithCount>,
+    onBack: () -> Unit,
+    onFolderClick: (folderId: String) -> Unit,
+    onCreateFolder: (name: String, type: FolderType) -> Unit,
+    onRenameFolder: (id: String, name: String) -> Unit,
+    onDeleteFolder: (id: String) -> Unit,
+) {
     var showCreateFolder by remember { mutableStateOf(false) }
     var renamingFolder by remember { mutableStateOf<Folder?>(null) }
     var deletingFolder by remember { mutableStateOf<FolderWithCount?>(null) }
@@ -127,6 +150,7 @@ fun CollectionsScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(folders, key = { it.folder.id }) { entry ->
+                        val isDefault = isDefaultFolderId(entry.folder.id)
                         var menuExpanded by remember { mutableStateOf(false) }
                         Surface(
                             modifier = Modifier
@@ -144,13 +168,33 @@ fun CollectionsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = entry.folder.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = folderDisplayName(entry.folder, isTrad),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        if (isDefault) {
+                                            Surface(
+                                                shape = RoundedCornerShape(4.dp),
+                                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            ) {
+                                                Text(
+                                                    text = bi(isTrad, "默认", "預設"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
                                         text = folderTypeLabel(entry.folder.targetType, isTrad),
                                         style = MaterialTheme.typography.bodySmall,
@@ -181,18 +225,20 @@ fun CollectionsScreen(
                                                 renamingFolder = entry.folder
                                             },
                                         )
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    text = bi(isTrad, "删除", "刪除"),
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                )
-                                            },
-                                            onClick = {
-                                                menuExpanded = false
-                                                deletingFolder = entry
-                                            },
-                                        )
+                                        if (!isDefault) {
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = bi(isTrad, "删除", "刪除"),
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    deletingFolder = entry
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -210,7 +256,7 @@ fun CollectionsScreen(
             defaultType = FolderType.MIXED,
             onDismiss = { showCreateFolder = false },
             onConfirm = { name, type ->
-                viewModel.createFolder(name, type)
+                onCreateFolder(name, type)
                 showCreateFolder = false
             },
         )
@@ -219,29 +265,33 @@ fun CollectionsScreen(
     renamingFolder?.let { folder ->
         RenameFolderDialog(
             isTrad = isTrad,
-            initialName = folder.name,
+            initialName = folderDisplayName(folder, isTrad),
             onDismiss = { renamingFolder = null },
             onConfirm = { newName ->
-                viewModel.renameFolder(folder.id, newName)
+                onRenameFolder(folder.id, newName)
                 renamingFolder = null
             },
         )
     }
 
     deletingFolder?.let { entry ->
-        DeleteConfirmDialog(
-            isTrad = isTrad,
-            title = bi(isTrad, "删除收藏夹", "刪除收藏夾"),
-            message = bi(
-                isTrad,
-                "确认删除「${entry.folder.name}」？夹内的 ${entry.itemCount} 条收藏记录也将一并移除。",
-                "確認刪除「${entry.folder.name}」？夾內的 ${entry.itemCount} 條收藏記錄也將一併移除。",
-            ),
-            onDismiss = { deletingFolder = null },
-            onConfirm = {
-                viewModel.deleteFolder(entry.folder.id)
-                deletingFolder = null
-            },
-        )
+        if (isDefaultFolderId(entry.folder.id)) {
+            deletingFolder = null
+        } else {
+            DeleteConfirmDialog(
+                isTrad = isTrad,
+                title = bi(isTrad, "删除收藏夹", "刪除收藏夾"),
+                message = bi(
+                    isTrad,
+                    "确认删除「${entry.folder.name}」？夹内的 ${entry.itemCount} 条收藏记录也将一并移除。",
+                    "確認刪除「${entry.folder.name}」？夾內的 ${entry.itemCount} 條收藏記錄也將一併移除。",
+                ),
+                onDismiss = { deletingFolder = null },
+                onConfirm = {
+                    onDeleteFolder(entry.folder.id)
+                    deletingFolder = null
+                },
+            )
+        }
     }
 }

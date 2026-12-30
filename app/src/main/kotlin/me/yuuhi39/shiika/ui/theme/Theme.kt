@@ -92,6 +92,9 @@ private val XuanLightColorScheme = lightColorScheme(
     surfaceContainerHighest = Color(0xFFE5E0D6),
     outline = Color(0xFFCFC7B8),
     outlineVariant = Color(0xFFE5E0D6),
+    inverseSurface = Color(0xFF2C2A27),
+    inverseOnSurface = Color(0xFFFAF8F4),
+    inversePrimary = Color(0xFFE8988E),
     error = Color(0xFFA23B32),
     onError = Color(0xFFFFFFFF),
 )
@@ -123,6 +126,9 @@ private val EyeCareColorScheme = lightColorScheme(
     surfaceContainerHighest = Color(0xFFCEDBD0),
     outline = Color(0xFFB4C5B7),
     outlineVariant = Color(0xFFCEDBD0),
+    inverseSurface = Color(0xFF253028),
+    inverseOnSurface = Color(0xFFECF2EC),
+    inversePrimary = Color(0xFFE39A91),
     error = Color(0xFF8F3E35),
     onError = Color(0xFFFFFFFF),
 )
@@ -154,6 +160,9 @@ private val NightInkDarkColorScheme = darkColorScheme(
     surfaceContainerHighest = Color(0xFF2B2B2E),
     outline = Color(0xFF3D3B37),
     outlineVariant = Color(0xFF2B2B2E),
+    inverseSurface = Color(0xFFE6E2D9),
+    inverseOnSurface = Color(0xFF161617),
+    inversePrimary = Color(0xFFA23B32),
     error = Color(0xFFCE7368),
     onError = Color(0xFF2B1412),
 )

@@ -4,10 +4,12 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import me.yuuhi39.shiika.data.CreationKind
+import me.yuuhi39.shiika.data.Folder
 import me.yuuhi39.shiika.data.FolderType
 import me.yuuhi39.shiika.data.FormCategory
 import me.yuuhi39.shiika.data.PatternSource
 import me.yuuhi39.shiika.data.Scope
+import me.yuuhi39.shiika.data.isDefaultFolderId
 import me.yuuhi39.shiika.prosody.RhymeSystem
 import me.yuuhi39.shiika.prosody.Tone
 import me.yuuhi39.shiika.prosody.Violation
@@ -119,6 +121,13 @@ fun folderTypeLabel(type: FolderType, isTrad: Boolean): String = when (type) {
     FolderType.AUTHOR -> bi(isTrad, "作者", "作者")
     FolderType.MIXED -> bi(isTrad, "综合", "綜合")
 }
+
+fun folderDisplayName(folder: Folder, isTrad: Boolean): String =
+    if (isDefaultFolderId(folder.id) && folder.name == "默认收藏夹") {
+        bi(isTrad, "默认收藏夹", "預設收藏夾")
+    } else {
+        folder.name
+    }
 
 private val DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
 

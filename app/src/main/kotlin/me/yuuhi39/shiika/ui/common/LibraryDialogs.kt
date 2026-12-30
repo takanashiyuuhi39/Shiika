@@ -1,5 +1,6 @@
 package me.yuuhi39.shiika.ui.common
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import me.yuuhi39.shiika.data.BookmarkType
 import me.yuuhi39.shiika.data.FolderType
 import me.yuuhi39.shiika.data.FolderWithCount
+import me.yuuhi39.shiika.data.isDefaultFolderId
 
 @Composable
 fun CreateFolderDialog(
@@ -329,6 +331,7 @@ fun BookmarkFolderSheet(
                 ) {
                     items(compatibleFolders, key = { it.folder.id }) { entry ->
                         val checked = entry.folder.id in bookmarkedFolderIds
+                        val isDefault = isDefaultFolderId(entry.folder.id)
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -345,13 +348,33 @@ fun BookmarkFolderSheet(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = entry.folder.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = folderDisplayName(entry.folder, isTrad),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        if (isDefault) {
+                                            Surface(
+                                                shape = RoundedCornerShape(4.dp),
+                                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            ) {
+                                                Text(
+                                                    text = bi(isTrad, "默认", "預設"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
                                         text = folderTypeLabel(entry.folder.targetType, isTrad),
                                         style = MaterialTheme.typography.bodySmall,
@@ -451,7 +474,7 @@ fun NoteEditorDialog(
                     minLines = 3,
                     maxLines = 8,
                     placeholder = {
-                        Text(bi(isTrad, "写下读诗心得、校记或感想", "寫下讀詩心得、校記或感想"))
+                        Text(bi(isTrad, "写下读诗心得、笔记或感想", "寫下讀詩心得、筆記或感想"))
                     },
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),

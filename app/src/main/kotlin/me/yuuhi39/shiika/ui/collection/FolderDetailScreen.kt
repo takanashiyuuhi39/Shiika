@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import me.yuuhi39.shiika.ui.common.bi
+import me.yuuhi39.shiika.ui.common.folderDisplayName
 import me.yuuhi39.shiika.ui.common.folderTypeLabel
 import me.yuuhi39.shiika.ui.theme.ResponsiveContentBox
 
@@ -54,7 +55,7 @@ fun FolderDetailScreen(
                 title = {
                     Column {
                         Text(
-                            text = folder?.name ?: bi(isTrad, "收藏夹", "收藏夾"),
+                            text = folder?.let { folderDisplayName(it, isTrad) } ?: bi(isTrad, "收藏夹", "收藏夾"),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleLarge,

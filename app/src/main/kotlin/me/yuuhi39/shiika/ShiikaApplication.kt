@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import dagger.Module
 import dagger.Provides
+import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.HiltAndroidApp
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -35,6 +36,17 @@ import me.yuuhi39.shiika.data.WebDavBackupClient
 
 @HiltAndroidApp
 class ShiikaApplication : Application()
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface ShiikaAppEntryPoint {
+    fun databaseFactory(): DatabaseFactory
+    fun poetryRepository(): PoetryRepository
+    fun userLibraryRepository(): UserLibraryRepository
+    fun referenceLookupRepository(): ReferenceLookupRepository
+    fun encyclopediaRepository(): EncyclopediaRepository
+    fun customFontManager(): CustomFontManager
+}
 
 @Module
 @InstallIn(SingletonComponent::class)

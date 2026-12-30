@@ -169,7 +169,7 @@ internal fun CreationHubScreenContent(
 
     ResponsiveContentBox {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top 3-segment minimalist underline bar: 摘抄 | 批注 | 随笔 + trailing 新建
+            // Top 3-segment minimalist underline bar: 摘抄 | 笔记 | 随笔 + trailing 新建
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -187,7 +187,7 @@ internal fun CreationHubScreenContent(
                         onClick = { selectedTab = 0 },
                     )
                     CreationUnderlineTab(
-                        label = bi(isTrad, "批注", "批註"),
+                        label = bi(isTrad, "笔记", "筆記"),
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
                     )
@@ -355,7 +355,7 @@ internal fun CreationHubScreenContent(
         NoteEditorDialog(
             isTrad = isTrad,
             title = if (note.noteType == NoteType.ANNOTATION) {
-                bi(isTrad, "编辑段落批注", "編輯段落批註")
+                bi(isTrad, "编辑划词笔记", "編輯劃詞筆記")
             } else {
                 bi(isTrad, "编辑整首笔记", "編輯整首筆記")
             },
@@ -377,8 +377,8 @@ internal fun CreationHubScreenContent(
     deletingNote?.let { note ->
         DeleteConfirmDialog(
             isTrad = isTrad,
-            title = bi(isTrad, "删除批注", "刪除批註"),
-            message = bi(isTrad, "确认删除这条笔记或批注吗？", "確認刪除這條筆記或批註嗎？"),
+            title = bi(isTrad, "删除笔记", "刪除筆記"),
+            message = bi(isTrad, "确认删除这条笔记吗？", "確認刪除這條筆記嗎？"),
             onDismiss = { deletingNote = null },
             onConfirm = {
                 onDeleteNote(note.id)
@@ -527,7 +527,7 @@ private fun NotesTab(
     onDeleteNote: (Note) -> Unit,
 ) {
     if (items.isEmpty()) {
-        EmptyState(bi(isTrad, "暂无整首笔记或段落批注", "暫無整首筆記或段落批註"))
+        EmptyState(bi(isTrad, "暂无整首笔记或划词笔记", "暫無整首筆記或劃詞筆記"))
         return
     }
     LazyColumn(
@@ -568,7 +568,7 @@ private fun NotesTab(
                             text = if (note.noteType == NoteType.WHOLE) {
                                 bi(isTrad, "整首笔记", "整首筆記")
                             } else {
-                                bi(isTrad, "段落批注", "段落批註")
+                                bi(isTrad, "划词笔记", "劃詞筆記")
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

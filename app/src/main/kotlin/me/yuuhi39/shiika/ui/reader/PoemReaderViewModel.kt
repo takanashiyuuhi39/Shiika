@@ -96,6 +96,9 @@ class PoemReaderViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            libraryRepository.ensureDefaultFolders()
+        }
+        viewModelScope.launch {
             val detail = poetryRepository.poemDetail(poemId)
             val patterns = detail?.poem?.cipaiId?.let { cipaiId ->
                 poetryRepository.cipaiDetail(cipaiId)?.patterns.orEmpty()
@@ -199,6 +202,13 @@ class PoemReaderViewModel @Inject constructor(
     fun deleteNote(id: String) {
         viewModelScope.launch {
             libraryRepository.deleteNote(id)
+        }
+    }
+
+    fun quickBookmarkToDefault(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            libraryRepository.quickBookmarkToDefault(BookmarkType.POEM, canonicalPoemId)
+            onDone()
         }
     }
 
