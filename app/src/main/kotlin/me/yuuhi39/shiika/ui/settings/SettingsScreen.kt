@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import java.time.LocalDate
 import java.util.Locale
+import me.yuuhi39.shiika.BuildConfig
 import me.yuuhi39.shiika.data.FontInfo
 import me.yuuhi39.shiika.data.PackState
 import me.yuuhi39.shiika.data.PackType
@@ -86,6 +87,10 @@ fun SettingsScreen(
     isTrad: Boolean,
     onBack: () -> Unit,
     onOpenLicenses: () -> Unit,
+    screenTitle: String? = null,
+    showFontSection: Boolean = true,
+    showLicensesRow: Boolean = true,
+    showVersionFooter: Boolean = true,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -201,6 +206,10 @@ fun SettingsScreen(
         onUploadWebDav = { viewModel.uploadWebDavBackup(isTrad) },
         onRestoreWebDav = { viewModel.restoreWebDavBackup(isTrad) },
         onOnlineConsentChange = { allowed -> viewModel.setOnlineConsent(allowed, isTrad) },
+        screenTitle = screenTitle,
+        showFontSection = showFontSection,
+        showLicensesRow = showLicensesRow,
+        showVersionFooter = showVersionFooter,
     )
 }
 
@@ -234,6 +243,10 @@ internal fun SettingsScreenContent(
     onUploadWebDav: () -> Unit,
     onRestoreWebDav: () -> Unit,
     onOnlineConsentChange: (Boolean) -> Unit,
+    screenTitle: String? = null,
+    showFontSection: Boolean = true,
+    showLicensesRow: Boolean = true,
+    showVersionFooter: Boolean = true,
 ) {
     var downloadDialogType by remember { mutableStateOf<PackType?>(null) }
     var removePackDialogType by remember { mutableStateOf<PackType?>(null) }
@@ -247,7 +260,7 @@ internal fun SettingsScreenContent(
             TopAppBar(
                 title = {
                     Text(
-                        text = bi(isTrad, "设置与管理", "設置與管理"),
+                        text = screenTitle ?: bi(isTrad, "设置与管理", "設置與管理"),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
@@ -297,7 +310,11 @@ internal fun SettingsScreenContent(
                         PackRowItem(
                             title = bi(isTrad, "离线辞典", "離線辭典"),
                             state = packStates[PackType.DICTIONARY],
-                            builtInLabel = bi(isTrad, "当前使用内置种子辞典", "當前使用內置種子辭典"),
+                            builtInLabel = bi(
+                                isTrad,
+                                "当前使用内置种子辞典（可导入全量辞典包）",
+                                "當前使用內置種子辭典（可導入全量辭典包）",
+                            ),
                             installedLabel = bi(isTrad, "已安装完整离线辞典", "已安裝完整離線辭典"),
                             progress = activePackOp?.takeIf { it.type == PackType.DICTIONARY },
                             busyOther = activePackOp != null && activePackOp.type != PackType.DICTIONARY,
@@ -311,6 +328,7 @@ internal fun SettingsScreenContent(
                 }
 
                 // 2. Custom Fonts
+                if (showFontSection) {
                 item(key = "section_fonts") {
                     SettingsSection(title = bi(isTrad, "阅读与界面字体", "閱讀與界面字體")) {
                         val effectiveSelectedId = if (
@@ -376,6 +394,7 @@ internal fun SettingsScreenContent(
                             )
                         }
                     }
+                }
                 }
 
                 // 3. Backup & WebDAV
@@ -597,6 +616,7 @@ internal fun SettingsScreenContent(
                             )
                         }
 
+                        if (showLicensesRow) {
                         HorizontalDivider(
                             thickness = 0.5.dp,
                             color = MaterialTheme.colorScheme.outlineVariant,
@@ -633,9 +653,11 @@ internal fun SettingsScreenContent(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        }
                     }
                 }
 
+                if (showVersionFooter) {
                 item(key = "version_footer") {
                     Box(
                         modifier = Modifier
@@ -644,11 +666,16 @@ internal fun SettingsScreenContent(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = bi(isTrad, "拾叶 · 离线版本 0.1.0", "拾葉 · 離線版本 0.1.0"),
+                            text = bi(
+                                isTrad,
+                                "拾叶 · 离线版本 ${BuildConfig.VERSION_NAME}",
+                                "拾葉 · 離線版本 ${BuildConfig.VERSION_NAME}",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = ShiikaThemeExtras.colors.subtle,
                         )
                     }
+                }
                 }
             }
         }

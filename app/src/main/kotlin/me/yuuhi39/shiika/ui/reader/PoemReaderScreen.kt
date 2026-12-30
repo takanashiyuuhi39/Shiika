@@ -110,6 +110,7 @@ fun PoemReaderScreen(
     onAuthorClick: (String) -> Unit,
     onCipaiClick: (String) -> Unit,
     onCollectionClick: (collectionId: String, collectionName: String) -> Unit,
+    onOpenPackManager: () -> Unit,
     viewModel: PoemReaderViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -135,6 +136,7 @@ fun PoemReaderScreen(
     val isTrad = effective.isTrad
 
     var showAppearanceSheet by remember { mutableStateOf(false) }
+    var showProsodySheet by remember { mutableStateOf(false) }
     var showBookmarkSheet by remember { mutableStateOf(false) }
     var showVariantsSheet by remember { mutableStateOf(false) }
     var showNotesExcerptsSheet by remember { mutableStateOf(false) }
@@ -193,7 +195,9 @@ fun PoemReaderScreen(
             )
         } ?: ProsodyEngine.defaultSystem(null)
     }
-    val prosodyEnabled = poemOverride.prosodyEnabled ?: recommendedProsody
+    val showPingZe = effective.showPingZe
+    val showRhyme = effective.showRhyme
+    val anyProsodyEnabled = showPingZe || showRhyme
     val activeRhymeSystem = poemOverride.rhymeSystem ?: defaultRhymeSystem
 
     // Both branches below assign value, including the early return when analysis is disabled.
@@ -202,9 +206,9 @@ fun PoemReaderScreen(
         initialValue = null,
         key1 = detail?.poem?.id,
         key2 = isTrad,
-        key3 = Triple(prosodyEnabled, activeRhymeSystem, uiState.cipaiPatterns),
+        key3 = Triple(anyProsodyEnabled, activeRhymeSystem, uiState.cipaiPatterns),
     ) {
-        if (detail == null || !prosodyEnabled) {
+        if (detail == null || !anyProsodyEnabled) {
             value = null
             return@produceState
         }
@@ -390,6 +394,29 @@ fun PoemReaderScreen(
                                     .fillMaxHeight()
                                     .clickable {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showProsodySheet = true
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = bi(isTrad, "格律", "格律"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (anyProsodyEnabled) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    fontWeight = if (anyProsodyEnabled) FontWeight.Medium else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         showVariantsSheet = true
                                     },
                                 contentAlignment = Alignment.Center,
@@ -506,7 +533,7 @@ fun PoemReaderScreen(
                                 val content = if (effective.isTrad) detail.poem.contentTrad else detail.poem.contentSimp
                                 wv.renderPoem(detail, effective, customFontUrl)
                                 wv.updateHighlights(excerpts, notes, effective.isTrad)
-                                wv.updateProsody(content, prosodyAnalysis, prosodyEnabled)
+                                wv.updateProsody(content, prosodyAnalysis, showPingZe, showRhyme)
                             },
                             onRelease = { wv ->
                                 if (webViewRef === wv) webViewRef = null
@@ -661,6 +688,10 @@ fun PoemReaderScreen(
             state = dictState,
             isTrad = isTrad,
             onDismiss = viewModel::dismissDictionary,
+            onSelectRhymeChar = viewModel::selectDictionaryRhymeChar,
+            onAuthorClick = onAuthorClick,
+            onCipaiClick = onCipaiClick,
+            onOpenPackManager = onOpenPackManager,
         )
     }
 
@@ -821,12 +852,22 @@ fun PoemReaderScreen(
             onLetterSpacingChange = viewModel::setLetterSpacingEm,
             onPagePaddingChange = viewModel::setPagePaddingDp,
             onResetOverrides = viewModel::resetPoemOverrides,
-            prosodyEnabled = prosodyEnabled,
-            prosodyRhymeSystem = activeRhymeSystem,
-            prosodyRecommended = recommendedProsody,
+        )
+    }
+
+    if (showProsodySheet) {
+        ProsodySheet(
+            effective = effective,
+            showPingZe = showPingZe,
+            showRhyme = showRhyme,
+            rhymeSystem = activeRhymeSystem,
             prosodySummary = prosodySummary,
-            onProsodyEnabledChange = viewModel::setProsodyEnabled,
-            onProsodyRhymeSystemChange = viewModel::setRhymeSystem,
+            prosodyRecommended = recommendedProsody,
+            onDismiss = { showProsodySheet = false },
+            onShowPingZeChange = viewModel::setShowPingZe,
+            onShowRhymeChange = viewModel::setShowRhyme,
+            onRhymeSystemChange = viewModel::setRhymeSystem,
+            onResetProsody = viewModel::resetProsodyOverrides,
         )
     }
     }

@@ -9,6 +9,7 @@ import dagger.hilt.android.HiltAndroidApp
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
+import me.yuuhi39.shiika.data.AppUpdateChecker
 import me.yuuhi39.shiika.data.AuthProvider
 import me.yuuhi39.shiika.data.CustomFontManager
 import me.yuuhi39.shiika.data.DatabaseFactory
@@ -21,10 +22,12 @@ import me.yuuhi39.shiika.data.LocalDictionaryRepository
 import me.yuuhi39.shiika.data.LocalEncyclopediaRepository
 import me.yuuhi39.shiika.data.LocalPoetryRepository
 import me.yuuhi39.shiika.data.LocalPrivacyConsentManager
+import me.yuuhi39.shiika.data.LocalReferenceLookupRepository
 import me.yuuhi39.shiika.data.LocalUserLibraryRepository
 import me.yuuhi39.shiika.data.OfflinePackManager
 import me.yuuhi39.shiika.data.PoetryRepository
 import me.yuuhi39.shiika.data.PrivacyConsentManager
+import me.yuuhi39.shiika.data.ReferenceLookupRepository
 import me.yuuhi39.shiika.data.RemoteEncyclopediaProvider
 import me.yuuhi39.shiika.data.UserBackupManager
 import me.yuuhi39.shiika.data.UserLibraryRepository
@@ -58,6 +61,19 @@ object LocalModule {
     @Singleton
     fun dictionary(@ApplicationContext context: Context): DictionaryRepository =
         LocalDictionaryRepository(context)
+
+    @Provides
+    @Singleton
+    fun referenceLookup(
+        db: DatabaseFactory,
+        dictionary: DictionaryRepository,
+    ): ReferenceLookupRepository = LocalReferenceLookupRepository(db, dictionary)
+
+    @Provides
+    @Singleton
+    fun appUpdateChecker(
+        privacy: PrivacyConsentManager,
+    ): AppUpdateChecker = AppUpdateChecker(privacy)
 
     @Provides
     @Singleton

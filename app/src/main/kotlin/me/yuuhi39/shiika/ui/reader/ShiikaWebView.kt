@@ -493,8 +493,13 @@ class ShiikaWebView @JvmOverloads constructor(
         }
     }
 
-    fun updateProsody(content: String, analysis: PoemProsodyAnalysis?, enabled: Boolean) {
-        updateProsodyJson(buildProsodyJson(content, analysis, enabled))
+    fun updateProsody(
+        content: String,
+        analysis: PoemProsodyAnalysis?,
+        showPingZe: Boolean,
+        showRhyme: Boolean,
+    ) {
+        updateProsodyJson(buildProsodyJson(content, analysis, showPingZe, showRhyme))
     }
 
     fun updateProsodyJson(prosodyJson: String) {
@@ -666,10 +671,13 @@ fun buildHighlightsJson(
 fun buildProsodyJson(
     content: String,
     analysis: PoemProsodyAnalysis?,
-    enabled: Boolean,
+    showPingZe: Boolean,
+    showRhyme: Boolean,
 ): String {
-    if (!enabled || analysis == null) {
+    if ((!showPingZe && !showRhyme) || analysis == null) {
         return JSONObject().apply {
+            put("showPingZe", false)
+            put("showRhyme", false)
             put("enabled", false)
             put("marks", JSONArray())
         }.toString()
@@ -692,7 +700,8 @@ fun buildProsodyJson(
                 Tone.ZE -> "ze"
                 Tone.BOTH -> "both"
                 Tone.UNKNOWN -> null
-            } ?: continue
+            }
+            if (toneKey == null && !ch.isRhymePosition) continue
 
             val globalStart = ch.utf16Offset
             val charLen = ch.char.length
@@ -712,7 +721,9 @@ fun buildProsodyJson(
                     put("paragraphIndex", paraCursor)
                     put("startOffset", localStart)
                     put("endOffset", localEnd)
-                    put("tone", toneKey)
+                    if (toneKey != null) {
+                        put("tone", toneKey)
+                    }
                     if (ch.isRhymePosition) {
                         put("rhyme", true)
                     }
@@ -722,6 +733,8 @@ fun buildProsodyJson(
     }
 
     return JSONObject().apply {
+        put("showPingZe", showPingZe)
+        put("showRhyme", showRhyme)
         put("enabled", true)
         put("marks", marksArr)
     }.toString()

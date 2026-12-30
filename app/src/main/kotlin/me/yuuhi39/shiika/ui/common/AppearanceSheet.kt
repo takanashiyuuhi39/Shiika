@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlin.math.roundToInt
-import me.yuuhi39.shiika.prosody.RhymeSystem
 import me.yuuhi39.shiika.settings.AppearanceField
 import me.yuuhi39.shiika.settings.EffectiveAppearance
 import me.yuuhi39.shiika.settings.ReaderTheme
@@ -62,12 +61,6 @@ fun AppearanceSheet(
     onResetOverrides: (() -> Unit)? = null,
     onlineWikiConsent: Boolean = false,
     onOnlineWikiConsentChange: ((Boolean) -> Unit)? = null,
-    prosodyEnabled: Boolean? = null,
-    prosodyRhymeSystem: RhymeSystem? = null,
-    prosodyRecommended: Boolean = false,
-    prosodySummary: String? = null,
-    onProsodyEnabledChange: ((Boolean) -> Unit)? = null,
-    onProsodyRhymeSystemChange: ((RhymeSystem) -> Unit)? = null,
 ) {
     val isTrad = effective.isTrad
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -221,87 +214,6 @@ fun AppearanceSheet(
                     onPagePaddingChange(snapped)
                 },
             )
-
-            if (isPoemOverrideMode &&
-                prosodyEnabled != null &&
-                prosodyRhymeSystem != null &&
-                onProsodyEnabledChange != null &&
-                onProsodyRhymeSystemChange != null
-            ) {
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = bi(isTrad, "格律标注", "格律標註"),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            if (AppearanceField.PROSODY_ENABLED in effective.overriddenFields) {
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = ShiikaThemeExtras.colors.accentSoft,
-                                ) {
-                                    Text(
-                                        text = bi(isTrad, "已覆盖", "已覆蓋"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                    )
-                                }
-                            }
-                        }
-                        val sub = when {
-                            prosodyEnabled && !prosodySummary.isNullOrBlank() -> prosodySummary
-                            !prosodyRecommended -> bi(
-                                isTrad,
-                                "此体裁默认关闭，可按需手动开启逐字平仄",
-                                "此體裁默認關閉，可按需手動開啟逐字平仄",
-                            )
-                            else -> bi(
-                                isTrad,
-                                "极轻角标点标注平仄与韵脚，不改变正文字色",
-                                "極輕角標點標註平仄與韻腳，不改變正文字色",
-                            )
-                        }
-                        Text(
-                            text = sub,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = prosodyEnabled,
-                        onCheckedChange = onProsodyEnabledChange,
-                    )
-                }
-
-                if (prosodyEnabled) {
-                    SettingLabel(
-                        title = bi(isTrad, "韵书选择", "韻書選擇"),
-                        overridden = AppearanceField.RHYME_SYSTEM in effective.overriddenFields,
-                        isTrad = isTrad,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RhymeSystem.entries.forEach { system ->
-                            SegmentedOption(
-                                label = rhymeSystemLabel(system, isTrad),
-                                selected = prosodyRhymeSystem == system,
-                                onClick = { onProsodyRhymeSystemChange(system) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                    ProsodyLegendRow(cssTheme = effective.cssTheme, isTrad = isTrad)
-                }
-            }
 
             if (isPoemOverrideMode && onResetOverrides != null) {
                 Spacer(Modifier.height(4.dp))
@@ -458,7 +370,7 @@ private fun SliderSetting(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProsodyLegendRow(
+internal fun ProsodyLegendRow(
     cssTheme: String,
     isTrad: Boolean,
 ) {

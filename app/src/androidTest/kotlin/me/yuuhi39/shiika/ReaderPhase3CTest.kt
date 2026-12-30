@@ -24,7 +24,7 @@ import me.yuuhi39.shiika.data.TextAnchor
 import me.yuuhi39.shiika.prosody.ProsodyEngine
 import me.yuuhi39.shiika.prosody.RhymeSystem
 import me.yuuhi39.shiika.settings.PoemAppearanceOverride
-import me.yuuhi39.shiika.ui.library.splitFeaturedLineColumns
+import me.yuuhi39.shiika.ui.home.splitFeaturedLineColumns
 import me.yuuhi39.shiika.ui.reader.ReaderBridgeListener
 import me.yuuhi39.shiika.ui.reader.ReaderSelectionEvent
 import me.yuuhi39.shiika.ui.reader.ShareCardPalette
@@ -203,7 +203,7 @@ class ReaderPhase3CTest {
             system = RhymeSystem.PINGSHUI,
             formCategory = "SHI",
         )
-        val regulatedProsodyJson = buildProsodyJson(regulatedContent, regulatedAnalysis, enabled = true)
+        val regulatedProsodyJson = buildProsodyJson(regulatedContent, regulatedAnalysis, showPingZe = true, showRhyme = true)
 
         // Test 1B: Surrogate pair paragraph + overlapping excerpt/annotation highlights + prosody marks.
         val combinedParagraphs = listOf(p0, p1, p2)
@@ -212,7 +212,7 @@ class ReaderPhase3CTest {
             text = combinedContent,
             system = RhymeSystem.PINGSHUI,
         )
-        val combinedProsodyJson = buildProsodyJson(combinedContent, combinedAnalysis, enabled = true)
+        val combinedProsodyJson = buildProsodyJson(combinedContent, combinedAnalysis, showPingZe = true, showRhyme = true)
 
         val targetStart = p2.indexOf(targetWord)
         val targetEnd = targetStart + targetWord.length
@@ -339,7 +339,7 @@ class ReaderPhase3CTest {
 
             // Turning prosody OFF removes all data-prosody-tone marks while preserving highlights.
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                wv.updateProsodyJson(buildProsodyJson(combinedContent, null, enabled = false))
+                wv.updateProsodyJson(buildProsodyJson(combinedContent, null, showPingZe = false, showRhyme = false))
             }
             waitForLayout(wv)
             val afterDisable = evalString(
@@ -461,17 +461,29 @@ class ReaderPhase3CTest {
     @Test
     fun appearanceOverrideProsodyRoundTripAndFeaturedColumns() {
         val original = PoemAppearanceOverride(
-            prosodyEnabled = true,
+            showPingZe = true,
+            showRhyme = false,
             rhymeSystem = RhymeSystem.CILIN,
         )
         val restored = PoemAppearanceOverride.fromSparseJson(original.toSparseJson())
         assertEquals(original, restored)
         assertTrue(restored.hasOverrides)
 
-        val disabled = PoemAppearanceOverride(prosodyEnabled = false)
+        val disabled = PoemAppearanceOverride(showPingZe = false, showRhyme = false)
         val restoredDisabled = PoemAppearanceOverride.fromSparseJson(disabled.toSparseJson())
-        assertEquals(false, restoredDisabled.prosodyEnabled)
+        assertEquals(false, restoredDisabled.showPingZe)
+        assertEquals(false, restoredDisabled.showRhyme)
         assertFalse(restoredDisabled.rhymeSystem != null)
+
+        // Backward compatibility with legacy sparse JSON key prosodyEnabled.
+        val legacyOn = PoemAppearanceOverride.fromSparseJson("""{"prosodyEnabled":true,"rhymeSystem":"CILIN"}""")
+        assertEquals(true, legacyOn.showPingZe)
+        assertEquals(true, legacyOn.showRhyme)
+        assertEquals(RhymeSystem.CILIN, legacyOn.rhymeSystem)
+
+        val legacyOff = PoemAppearanceOverride.fromSparseJson("""{"prosodyEnabled":false}""")
+        assertEquals(false, legacyOff.showPingZe)
+        assertEquals(false, legacyOff.showRhyme)
 
         val cols = splitFeaturedLineColumns("桃之夭夭，灼灼其华。")
         assertEquals(2, cols.size)

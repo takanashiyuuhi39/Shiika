@@ -316,13 +316,13 @@ html, body {
   background-color: var(--excerpt-bg);
 }
 
-/* Phase 3C: Ultra-light prosody corner dots via CSS pseudo-elements ONLY (zero DOM text nodes — R1 safe). */
+/* Phase 3C / 5B: Independent prosody corner dots via CSS pseudo-elements ONLY (zero DOM text nodes — R1 safe). */
 .poem-paragraph span[data-prosody-tone],
 .poem-paragraph span[data-prosody-rhyme="true"] {
   position: relative;
 }
 
-.poem-paragraph span[data-prosody-tone]::after {
+html[data-show-pingze="true"] .poem-paragraph span[data-prosody-tone]::after {
   content: "";
   position: absolute;
   width: 4px;
@@ -332,22 +332,22 @@ html, body {
   box-sizing: border-box;
 }
 
-.poem-paragraph span[data-prosody-tone="ping"]::after {
+html[data-show-pingze="true"] .poem-paragraph span[data-prosody-tone="ping"]::after {
   background: var(--prosody-ping);
 }
 
-.poem-paragraph span[data-prosody-tone="ze"]::after {
+html[data-show-pingze="true"] .poem-paragraph span[data-prosody-tone="ze"]::after {
   background: var(--prosody-ze);
 }
 
-.poem-paragraph span[data-prosody-tone="both"]::after {
+html[data-show-pingze="true"] .poem-paragraph span[data-prosody-tone="both"]::after {
   width: 4.5px;
   height: 4.5px;
   background: transparent;
   border: 1.1px solid var(--prosody-both);
 }
 
-.poem-paragraph span[data-prosody-rhyme="true"]::before {
+html[data-show-rhyme="true"] .poem-paragraph span[data-prosody-rhyme="true"]::before {
   content: "";
   position: absolute;
   width: 3.5px;
@@ -358,37 +358,49 @@ html, body {
   box-sizing: border-box;
 }
 
-.writing-horizontal .poem-paragraph span[data-prosody-tone]::after {
+html[data-show-pingze="true"] .writing-horizontal .poem-paragraph span[data-prosody-tone]::after {
   left: 50%;
   bottom: -5px;
   transform: translateX(-50%);
 }
 
-.writing-horizontal .poem-paragraph span[data-prosody-tone][data-prosody-rhyme="true"]::after {
+html[data-show-rhyme="true"] .writing-horizontal .poem-paragraph span[data-prosody-rhyme="true"]::before {
+  left: 50%;
+  bottom: -5px;
+  transform: translateX(-50%);
+}
+
+html[data-show-pingze="true"][data-show-rhyme="true"] .writing-horizontal .poem-paragraph span[data-prosody-tone][data-prosody-rhyme="true"]::after {
   left: calc(50% - 3px);
   bottom: -5px;
   transform: translateX(-50%);
 }
 
-.writing-horizontal .poem-paragraph span[data-prosody-rhyme="true"]::before {
+html[data-show-pingze="true"][data-show-rhyme="true"] .writing-horizontal .poem-paragraph span[data-prosody-tone][data-prosody-rhyme="true"]::before {
   left: calc(50% + 3px);
   bottom: -5px;
   transform: translateX(-50%);
 }
 
-.writing-vertical .poem-paragraph span[data-prosody-tone]::after {
+html[data-show-pingze="true"] .writing-vertical .poem-paragraph span[data-prosody-tone]::after {
   left: -6px;
   top: 50%;
   transform: translateY(-50%);
 }
 
-.writing-vertical .poem-paragraph span[data-prosody-tone][data-prosody-rhyme="true"]::after {
+html[data-show-rhyme="true"] .writing-vertical .poem-paragraph span[data-prosody-rhyme="true"]::before {
+  left: -6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+html[data-show-pingze="true"][data-show-rhyme="true"] .writing-vertical .poem-paragraph span[data-prosody-tone][data-prosody-rhyme="true"]::after {
   left: -6px;
   top: calc(50% - 3px);
   transform: translateY(-50%);
 }
 
-.writing-vertical .poem-paragraph span[data-prosody-rhyme="true"]::before {
+html[data-show-pingze="true"][data-show-rhyme="true"] .writing-vertical .poem-paragraph span[data-prosody-tone][data-prosody-rhyme="true"]::before {
   left: -6px;
   top: calc(50% + 3px);
   transform: translateY(-50%);

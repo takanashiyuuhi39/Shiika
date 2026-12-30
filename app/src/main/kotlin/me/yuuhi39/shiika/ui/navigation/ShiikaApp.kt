@@ -23,34 +23,23 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -64,28 +53,31 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import me.yuuhi39.shiika.data.CreationKind
 import me.yuuhi39.shiika.data.CustomFontManager
 import me.yuuhi39.shiika.data.FormCategory
 import me.yuuhi39.shiika.data.PrivacyConsentManager
 import me.yuuhi39.shiika.settings.GlobalAppearance
 import me.yuuhi39.shiika.settings.ReaderPreferencesRepository
-import me.yuuhi39.shiika.settings.ReaderTheme
-import me.yuuhi39.shiika.settings.ScriptMode
-import me.yuuhi39.shiika.settings.WritingMode
 import me.yuuhi39.shiika.ui.author.AuthorDetailScreen
 import me.yuuhi39.shiika.ui.browse.BrowseScreen
 import me.yuuhi39.shiika.ui.cipai.CipaiDetailScreen
-import me.yuuhi39.shiika.ui.collection.CollectionHubScreen
+import me.yuuhi39.shiika.ui.collection.CollectionsScreen
 import me.yuuhi39.shiika.ui.collection.FolderDetailScreen
-import me.yuuhi39.shiika.ui.common.AppearanceSheet
 import me.yuuhi39.shiika.ui.common.bi
-import me.yuuhi39.shiika.ui.library.LibraryScreen
+import me.yuuhi39.shiika.ui.creation.CreationEditorScreen
+import me.yuuhi39.shiika.ui.creation.CreationHubScreen
+import me.yuuhi39.shiika.ui.home.HomeScreen
+import me.yuuhi39.shiika.ui.profile.AboutScreen
+import me.yuuhi39.shiika.ui.profile.PreferencesScreen
+import me.yuuhi39.shiika.ui.profile.ProfileScreen
 import me.yuuhi39.shiika.ui.reader.PoemReaderScreen
 import me.yuuhi39.shiika.ui.search.SearchScreen
 import me.yuuhi39.shiika.ui.settings.LicensesScreen
@@ -101,12 +93,9 @@ class AppSettingsViewModel @Inject constructor(
     val globalAppearance: StateFlow<GlobalAppearance> = prefsRepository.globalAppearance
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GlobalAppearance())
 
-    val activeFontFile: StateFlow<java.io.File?> = prefsRepository.globalAppearance
+    val activeFontFile: StateFlow<File?> = prefsRepository.globalAppearance
         .map { customFontManager.resolveFontFile(it.fontId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
-    val onlineWikiConsent: StateFlow<Boolean> = prefsRepository.onlineWikiConsent
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     init {
         viewModelScope.launch {
@@ -115,58 +104,30 @@ class AppSettingsViewModel @Inject constructor(
             }
         }
     }
-
-    fun setOnlineWikiConsent(allowed: Boolean) {
-        privacyConsentManager.setConsent(allowed)
-        viewModelScope.launch { prefsRepository.setOnlineWikiConsent(allowed) }
-    }
-
-    fun toggleGlobalScript() {
-        viewModelScope.launch { prefsRepository.toggleGlobalScript() }
-    }
-
-    fun setWritingMode(mode: WritingMode) {
-        viewModelScope.launch { prefsRepository.updateGlobal { it.copy(writingMode = mode) } }
-    }
-
-    fun setScriptMode(mode: ScriptMode) {
-        viewModelScope.launch { prefsRepository.updateGlobal { it.copy(scriptMode = mode) } }
-    }
-
-    fun setReaderTheme(theme: ReaderTheme) {
-        viewModelScope.launch { prefsRepository.updateGlobal { it.copy(readerTheme = theme) } }
-    }
-
-    fun setFontSizeSp(size: Float) {
-        viewModelScope.launch { prefsRepository.updateGlobal { it.copy(fontSizeSp = size) } }
-    }
-
-    fun setLineHeightMultiplier(value: Float) {
-        viewModelScope.launch { prefsRepository.updateGlobal { it.copy(lineHeightMultiplier = value) } }
-    }
-
-    fun setLetterSpacingEm(value: Float) {
-        viewModelScope.launch { prefsRepository.updateGlobal { it.copy(letterSpacingEm = value) } }
-    }
-
-    fun setPagePaddingDp(value: Int) {
-        viewModelScope.launch { prefsRepository.updateGlobal { it.copy(pagePaddingDp = value) } }
-    }
 }
 
 private object Routes {
-    const val LIBRARY = "library"
+    const val HOME = "home"
     const val SEARCH = "search"
-    const val COLLECTION = "collection"
+    const val CREATION = "creation"
+    const val PROFILE = "profile"
+
+    const val COLLECTIONS = "collections"
     const val FOLDER_DETAIL = "folder/{folderId}"
+    const val CREATION_EDITOR = "creation_editor?creationId={creationId}&kind={kind}"
     const val BROWSE = "browse?title={title}&dynastyId={dynastyId}&formCategory={formCategory}&collectionId={collectionId}&cipaiId={cipaiId}&authorId={authorId}"
     const val POEM = "poem/{poemId}"
     const val AUTHOR = "author/{authorId}"
     const val CIPAI = "cipai/{cipaiId}"
-    const val SETTINGS = "settings"
+    const val PREFERENCES = "preferences"
+    const val DATA_PACKS = "data_packs"
+    const val ABOUT = "about"
     const val LICENSES = "licenses"
 
     fun folder(folderId: String) = "folder/${Uri.encode(folderId)}"
+
+    fun creationEditor(creationId: String = "", kind: CreationKind = CreationKind.POEM): String =
+        "creation_editor?creationId=${Uri.encode(creationId)}&kind=${Uri.encode(kind.name)}"
 
     fun browse(
         title: String,
@@ -192,7 +153,6 @@ private object Routes {
     fun cipai(cipaiId: String) = "cipai/${Uri.encode(cipaiId)}"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShiikaApp(
     appSettingsViewModel: AppSettingsViewModel = hiltViewModel(),
@@ -200,14 +160,14 @@ fun ShiikaApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val isTopLevel = currentRoute == Routes.LIBRARY ||
+    val isTopLevel = currentRoute == Routes.HOME ||
         currentRoute == Routes.SEARCH ||
-        currentRoute == Routes.COLLECTION ||
+        currentRoute == Routes.CREATION ||
+        currentRoute == Routes.PROFILE ||
         currentRoute == null
 
     val globalAppearance by appSettingsViewModel.globalAppearance.collectAsState()
     val activeFontFile by appSettingsViewModel.activeFontFile.collectAsState()
-    val onlineWikiConsent by appSettingsViewModel.onlineWikiConsent.collectAsState()
     val isSystemDark = isSystemInDarkTheme()
     val effectiveGlobal = remember(globalAppearance, isSystemDark) {
         globalAppearance.resolve(null, isSystemDark)
@@ -216,7 +176,6 @@ fun ShiikaApp(
 
     val context = LocalContext.current
     val density = LocalDensity.current
-    val haptics = LocalHapticFeedback.current
     val animationsEnabled = remember(context) {
         runCatching {
             Settings.Global.getFloat(
@@ -262,8 +221,6 @@ fun ShiikaApp(
         )
     } else ExitTransition.None
 
-    var showGlobalSettings by remember { mutableStateOf(false) }
-
     ShiikaTheme(themeKey = effectiveGlobal.cssTheme, fontFile = activeFontFile) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -271,50 +228,6 @@ fun ShiikaApp(
         ) {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
-                topBar = {
-                    if (isTopLevel) {
-                        TopAppBar(
-                            title = {
-                                Text(
-                                    text = when (currentRoute) {
-                                        Routes.SEARCH -> bi(isTrad, "拾叶 · 检索", "拾葉 · 檢索")
-                                        Routes.COLLECTION -> bi(isTrad, "拾叶 · 收藏", "拾葉 · 收藏")
-                                        else -> bi(isTrad, "拾叶 · 文库", "拾葉 · 文庫")
-                                    },
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                )
-                            },
-                            actions = {
-                                TopTextAction(
-                                    label = if (isTrad) "繁" else "简",
-                                    contentDesc = if (isTrad) {
-                                        bi(isTrad, "切换简体", "切換簡體")
-                                    } else {
-                                        bi(isTrad, "切换繁体", "切換繁體")
-                                    },
-                                    onClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        appSettingsViewModel.toggleGlobalScript()
-                                    },
-                                )
-                                TopTextAction(
-                                    label = bi(isTrad, "排版", "排版"),
-                                    contentDesc = bi(isTrad, "全局默认排版设置", "全局默認排版設置"),
-                                    onClick = { showGlobalSettings = true },
-                                )
-                                TopTextAction(
-                                    label = bi(isTrad, "设置", "設置"),
-                                    contentDesc = bi(isTrad, "设置与管理", "設置與管理"),
-                                    onClick = { navController.navigate(Routes.SETTINGS) },
-                                )
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.background,
-                            ),
-                        )
-                    }
-                },
                 bottomBar = {
                     if (isTopLevel) {
                         val navigateTop: (String) -> Unit = { route ->
@@ -343,9 +256,9 @@ fun ShiikaApp(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     ShiikaBottomTab(
-                                        label = bi(isTrad, "文库", "文庫"),
-                                        selected = currentRoute == Routes.LIBRARY || currentRoute == null,
-                                        onClick = { navigateTop(Routes.LIBRARY) },
+                                        label = bi(isTrad, "首页", "首頁"),
+                                        selected = currentRoute == Routes.HOME || currentRoute == null,
+                                        onClick = { navigateTop(Routes.HOME) },
                                         modifier = Modifier.weight(1f),
                                     )
                                     ShiikaBottomTab(
@@ -355,9 +268,15 @@ fun ShiikaApp(
                                         modifier = Modifier.weight(1f),
                                     )
                                     ShiikaBottomTab(
-                                        label = bi(isTrad, "收藏", "收藏"),
-                                        selected = currentRoute == Routes.COLLECTION,
-                                        onClick = { navigateTop(Routes.COLLECTION) },
+                                        label = bi(isTrad, "创作", "創作"),
+                                        selected = currentRoute == Routes.CREATION,
+                                        onClick = { navigateTop(Routes.CREATION) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    ShiikaBottomTab(
+                                        label = bi(isTrad, "我的", "我的"),
+                                        selected = currentRoute == Routes.PROFILE,
+                                        onClick = { navigateTop(Routes.PROFILE) },
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
@@ -373,39 +292,24 @@ fun ShiikaApp(
                 ) {
                     NavHost(
                         navController = navController,
-                        startDestination = Routes.LIBRARY,
+                        startDestination = Routes.HOME,
                         enterTransition = { tabEnter },
                         exitTransition = { tabExit },
                         popEnterTransition = { tabEnter },
                         popExitTransition = { tabExit },
                     ) {
                         composable(
-                            route = Routes.LIBRARY,
+                            route = Routes.HOME,
                             enterTransition = { tabEnter },
                             exitTransition = { tabExit },
                             popEnterTransition = { tabEnter },
                             popExitTransition = { tabExit },
                         ) {
-                            LibraryScreen(
+                            HomeScreen(
                                 isTrad = isTrad,
-                                onPoemClick = { id ->
-                                    navController.navigate(Routes.poem(id))
-                                },
-                                onDynastyClick = { id, name ->
-                                    navController.navigate(Routes.browse(title = name, dynastyId = id))
-                                },
-                                onFormClick = { category, label ->
-                                    navController.navigate(Routes.browse(title = label, formCategory = category))
-                                },
-                                onCipaiClick = { id ->
-                                    navController.navigate(Routes.cipai(id))
-                                },
-                                onCollectionClick = { id, name ->
-                                    navController.navigate(Routes.browse(title = name, collectionId = id))
-                                },
-                                onAuthorClick = { id ->
-                                    navController.navigate(Routes.author(id))
-                                },
+                                cssTheme = effectiveGlobal.cssTheme,
+                                activeFontFile = activeFontFile,
+                                onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
                             )
                         }
 
@@ -419,19 +323,71 @@ fun ShiikaApp(
                             SearchScreen(
                                 isTrad = isTrad,
                                 onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
+                                onDynastyClick = { id, name ->
+                                    navController.navigate(Routes.browse(title = name, dynastyId = id))
+                                },
+                                onFormClick = { category, label ->
+                                    navController.navigate(Routes.browse(title = label, formCategory = category))
+                                },
+                                onCollectionClick = { id, name ->
+                                    navController.navigate(Routes.browse(title = name, collectionId = id))
+                                },
+                                onCipaiClick = { id -> navController.navigate(Routes.cipai(id)) },
+                                onAuthorClick = { id -> navController.navigate(Routes.author(id)) },
+                                onOpenPackManager = { navController.navigate(Routes.DATA_PACKS) },
                             )
                         }
 
                         composable(
-                            route = Routes.COLLECTION,
+                            route = Routes.CREATION,
                             enterTransition = { tabEnter },
                             exitTransition = { tabExit },
                             popEnterTransition = { tabEnter },
                             popExitTransition = { tabExit },
                         ) {
-                            CollectionHubScreen(
+                            CreationHubScreen(
                                 isTrad = isTrad,
+                                cssTheme = effectiveGlobal.cssTheme,
+                                activeFontFile = activeFontFile,
                                 onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
+                                onCipaiClick = { id -> navController.navigate(Routes.cipai(id)) },
+                                onNewCreation = { kind ->
+                                    navController.navigate(Routes.creationEditor(kind = kind))
+                                },
+                                onEditCreation = { item ->
+                                    navController.navigate(
+                                        Routes.creationEditor(creationId = item.id, kind = item.kind),
+                                    )
+                                },
+                            )
+                        }
+
+                        composable(
+                            route = Routes.PROFILE,
+                            enterTransition = { tabEnter },
+                            exitTransition = { tabExit },
+                            popEnterTransition = { tabEnter },
+                            popExitTransition = { tabExit },
+                        ) {
+                            ProfileScreen(
+                                isTrad = isTrad,
+                                onOpenCollections = { navController.navigate(Routes.COLLECTIONS) },
+                                onOpenPreferences = { navController.navigate(Routes.PREFERENCES) },
+                                onOpenDataPacks = { navController.navigate(Routes.DATA_PACKS) },
+                                onOpenAbout = { navController.navigate(Routes.ABOUT) },
+                            )
+                        }
+
+                        composable(
+                            route = Routes.COLLECTIONS,
+                            enterTransition = { detailEnter },
+                            exitTransition = { ExitTransition.None },
+                            popEnterTransition = { EnterTransition.None },
+                            popExitTransition = { detailPopExit },
+                        ) {
+                            CollectionsScreen(
+                                isTrad = isTrad,
+                                onBack = { navController.popBackStack() },
                                 onFolderClick = { id -> navController.navigate(Routes.folder(id)) },
                             )
                         }
@@ -449,6 +405,27 @@ fun ShiikaApp(
                                 onBack = { navController.popBackStack() },
                                 onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
                                 onAuthorClick = { id -> navController.navigate(Routes.author(id)) },
+                            )
+                        }
+
+                        composable(
+                            route = Routes.CREATION_EDITOR,
+                            arguments = listOf(
+                                navArgument("creationId") { type = NavType.StringType; defaultValue = "" },
+                                navArgument("kind") { type = NavType.StringType; defaultValue = CreationKind.POEM.name },
+                            ),
+                            enterTransition = { detailEnter },
+                            exitTransition = { ExitTransition.None },
+                            popEnterTransition = { EnterTransition.None },
+                            popExitTransition = { detailPopExit },
+                        ) {
+                            CreationEditorScreen(
+                                isTrad = isTrad,
+                                cssTheme = effectiveGlobal.cssTheme,
+                                activeFontFile = activeFontFile,
+                                onBack = { navController.popBackStack() },
+                                onPoemClick = { id -> navController.navigate(Routes.poem(id)) },
+                                onCipaiClick = { id -> navController.navigate(Routes.cipai(id)) },
                             )
                         }
 
@@ -489,6 +466,7 @@ fun ShiikaApp(
                                 onCollectionClick = { colId, colName ->
                                     navController.navigate(Routes.browse(title = colName, collectionId = colId))
                                 },
+                                onOpenPackManager = { navController.navigate(Routes.DATA_PACKS) },
                             )
                         }
 
@@ -523,13 +501,44 @@ fun ShiikaApp(
                         }
 
                         composable(
-                            route = Routes.SETTINGS,
+                            route = Routes.PREFERENCES,
+                            enterTransition = { detailEnter },
+                            exitTransition = { ExitTransition.None },
+                            popEnterTransition = { EnterTransition.None },
+                            popExitTransition = { detailPopExit },
+                        ) {
+                            PreferencesScreen(
+                                isTrad = isTrad,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+
+                        composable(
+                            route = Routes.DATA_PACKS,
                             enterTransition = { detailEnter },
                             exitTransition = { ExitTransition.None },
                             popEnterTransition = { EnterTransition.None },
                             popExitTransition = { detailPopExit },
                         ) {
                             SettingsScreen(
+                                isTrad = isTrad,
+                                screenTitle = bi(isTrad, "词库与数据", "詞庫與數據"),
+                                showFontSection = false,
+                                showLicensesRow = false,
+                                showVersionFooter = false,
+                                onBack = { navController.popBackStack() },
+                                onOpenLicenses = { navController.navigate(Routes.LICENSES) },
+                            )
+                        }
+
+                        composable(
+                            route = Routes.ABOUT,
+                            enterTransition = { detailEnter },
+                            exitTransition = { ExitTransition.None },
+                            popEnterTransition = { EnterTransition.None },
+                            popExitTransition = { detailPopExit },
+                        ) {
+                            AboutScreen(
                                 isTrad = isTrad,
                                 onBack = { navController.popBackStack() },
                                 onOpenLicenses = { navController.navigate(Routes.LICENSES) },
@@ -551,47 +560,7 @@ fun ShiikaApp(
                     }
                 }
             }
-
-            if (showGlobalSettings) {
-                AppearanceSheet(
-                    effective = effectiveGlobal,
-                    isPoemOverrideMode = false,
-                    onDismiss = { showGlobalSettings = false },
-                    onWritingModeChange = appSettingsViewModel::setWritingMode,
-                    onScriptModeChange = appSettingsViewModel::setScriptMode,
-                    onThemeChange = appSettingsViewModel::setReaderTheme,
-                    onFontSizeChange = appSettingsViewModel::setFontSizeSp,
-                    onLineHeightChange = appSettingsViewModel::setLineHeightMultiplier,
-                    onLetterSpacingChange = appSettingsViewModel::setLetterSpacingEm,
-                    onPagePaddingChange = appSettingsViewModel::setPagePaddingDp,
-                    onlineWikiConsent = onlineWikiConsent,
-                    onOnlineWikiConsentChange = appSettingsViewModel::setOnlineWikiConsent,
-                )
-            }
         }
-    }
-}
-
-@Composable
-private fun TopTextAction(
-    label: String,
-    contentDesc: String,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .widthIn(min = 48.dp)
-            .semantics { contentDescription = contentDesc }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

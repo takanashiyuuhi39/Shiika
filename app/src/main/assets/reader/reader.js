@@ -9,7 +9,7 @@
   var currentVariantsByPara = {};
   var currentIsTrad = false;
   var currentHighlights = { excerpts: [], annotations: [] };
-  var currentProsody = { enabled: false, marksByPara: {} };
+  var currentProsody = { showPingZe: false, showRhyme: false, marksByPara: {} };
   var currentCustomFontUrl = "";
   var customFontSeq = 0;
   var DEFAULT_READER_FONT = '"LXGW WenKai", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", serif';
@@ -154,17 +154,30 @@
     return { excerpts: excerpts, annotations: annotations };
   }
 
+  function applyProsodyFlags() {
+    var html = document.documentElement;
+    html.setAttribute("data-show-pingze", currentProsody && currentProsody.showPingZe ? "true" : "false");
+    html.setAttribute("data-show-rhyme", currentProsody && currentProsody.showRhyme ? "true" : "false");
+  }
+
   function normalizeProsodyInput(prosodyInput) {
     var parsed = prosodyInput;
     if (typeof prosodyInput === "string") {
       try {
         parsed = JSON.parse(prosodyInput);
       } catch (_err) {
-        return { enabled: false, marksByPara: {} };
+        return { showPingZe: false, showRhyme: false, marksByPara: {} };
       }
     }
-    if (!parsed || typeof parsed !== "object" || !parsed.enabled) {
-      return { enabled: false, marksByPara: {} };
+    if (!parsed || typeof parsed !== "object") {
+      return { showPingZe: false, showRhyme: false, marksByPara: {} };
+    }
+    var hasShowPingZe = Object.prototype.hasOwnProperty.call(parsed, "showPingZe");
+    var hasShowRhyme = Object.prototype.hasOwnProperty.call(parsed, "showRhyme");
+    var showPingZe = hasShowPingZe ? !!parsed.showPingZe : !!parsed.enabled;
+    var showRhyme = hasShowRhyme ? !!parsed.showRhyme : !!parsed.enabled;
+    if (!showPingZe && !showRhyme) {
+      return { showPingZe: false, showRhyme: false, marksByPara: {} };
     }
     var byPara = {};
     var marks = Array.isArray(parsed.marks) ? parsed.marks : [];
@@ -178,11 +191,11 @@
       if (!byPara[m.paragraphIndex]) byPara[m.paragraphIndex] = [];
       byPara[m.paragraphIndex].push(m);
     }
-    return { enabled: true, marksByPara: byPara };
+    return { showPingZe: showPingZe, showRhyme: showRhyme, marksByPara: byPara };
   }
 
   function filterProsodyForParagraph(paraIndex, text) {
-    if (!currentProsody || !currentProsody.enabled) return [];
+    if (!currentProsody || (!currentProsody.showPingZe && !currentProsody.showRhyme)) return [];
     var list = currentProsody.marksByPara[paraIndex];
     if (!Array.isArray(list) || list.length === 0) return [];
     var valid = [];
@@ -483,6 +496,7 @@
     currentIsTrad = !!payload.isTrad;
     currentHighlights = payload.highlights || { excerpts: [], annotations: [] };
     currentProsody = normalizeProsodyInput(payload.prosody);
+    applyProsodyFlags();
 
     for (i = 0; i < currentParagraphs.length; i++) {
       var pEl = document.createElement("p");
@@ -886,6 +900,7 @@
 
   function updateProsody(prosodyInput) {
     currentProsody = normalizeProsodyInput(prosodyInput);
+    applyProsodyFlags();
     rebuildAllParagraphs();
   }
 

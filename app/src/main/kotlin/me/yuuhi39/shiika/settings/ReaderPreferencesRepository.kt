@@ -32,6 +32,8 @@ class ReaderPreferencesRepository @Inject constructor(
         val LETTER_SPACING_EM = floatPreferencesKey("global_letter_spacing_em")
         val PAGE_PADDING_DP = intPreferencesKey("global_page_padding_dp")
         val FONT_ID = stringPreferencesKey("global_font_id")
+        val SHOW_PING_ZE = booleanPreferencesKey("global_show_ping_ze")
+        val SHOW_RHYME = booleanPreferencesKey("global_show_rhyme")
         val ONLINE_WIKI_CONSENT = booleanPreferencesKey("privacy_online_wiki_consent")
 
         fun poemOverride(poemId: String) = stringPreferencesKey("poem_override_$poemId")
@@ -54,6 +56,8 @@ class ReaderPreferencesRepository @Inject constructor(
             letterSpacingEm = prefs[Keys.LETTER_SPACING_EM] ?: defaults.letterSpacingEm,
             pagePaddingDp = prefs[Keys.PAGE_PADDING_DP] ?: defaults.pagePaddingDp,
             fontId = prefs[Keys.FONT_ID]?.takeIf { it.isNotBlank() } ?: defaults.fontId,
+            showPingZe = prefs[Keys.SHOW_PING_ZE] ?: defaults.showPingZe,
+            showRhyme = prefs[Keys.SHOW_RHYME] ?: defaults.showRhyme,
         )
     }
 
@@ -109,6 +113,8 @@ class ReaderPreferencesRepository @Inject constructor(
                 letterSpacingEm = prefs[Keys.LETTER_SPACING_EM] ?: defaults.letterSpacingEm,
                 pagePaddingDp = prefs[Keys.PAGE_PADDING_DP] ?: defaults.pagePaddingDp,
                 fontId = prefs[Keys.FONT_ID]?.takeIf { it.isNotBlank() } ?: defaults.fontId,
+                showPingZe = prefs[Keys.SHOW_PING_ZE] ?: defaults.showPingZe,
+                showRhyme = prefs[Keys.SHOW_RHYME] ?: defaults.showRhyme,
             )
             val updated = transform(current)
             prefs[Keys.WRITING_MODE] = updated.writingMode.name
@@ -119,6 +125,8 @@ class ReaderPreferencesRepository @Inject constructor(
             prefs[Keys.LETTER_SPACING_EM] = updated.letterSpacingEm.coerceIn(0f, 0.35f)
             prefs[Keys.PAGE_PADDING_DP] = updated.pagePaddingDp.coerceIn(8, 48)
             prefs[Keys.FONT_ID] = updated.fontId.ifBlank { "default" }
+            prefs[Keys.SHOW_PING_ZE] = updated.showPingZe
+            prefs[Keys.SHOW_RHYME] = updated.showRhyme
         }
     }
 

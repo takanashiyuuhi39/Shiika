@@ -3,11 +3,14 @@ package me.yuuhi39.shiika.ui.common
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import me.yuuhi39.shiika.data.CreationKind
 import me.yuuhi39.shiika.data.FolderType
 import me.yuuhi39.shiika.data.FormCategory
 import me.yuuhi39.shiika.data.PatternSource
 import me.yuuhi39.shiika.data.Scope
 import me.yuuhi39.shiika.prosody.RhymeSystem
+import me.yuuhi39.shiika.prosody.Tone
+import me.yuuhi39.shiika.prosody.Violation
 import me.yuuhi39.shiika.settings.ReaderTheme
 import me.yuuhi39.shiika.settings.WritingMode
 
@@ -82,7 +85,26 @@ fun readerThemeLabel(theme: ReaderTheme, isTrad: Boolean): String = when (theme)
 fun rhymeSystemLabel(system: RhymeSystem, isTrad: Boolean): String = when (system) {
     RhymeSystem.PINGSHUI -> bi(isTrad, "平水韵", "平水韻")
     RhymeSystem.CILIN -> bi(isTrad, "词林正韵", "詞林正韻")
-    RhymeSystem.ZHONGHUA -> bi(isTrad, "中华新韵", "中華新韻")
+    RhymeSystem.ZHONGHUA -> bi(isTrad, "中华通韵", "中華通韻")
+}
+
+fun creationKindLabel(kind: CreationKind, isTrad: Boolean): String = when (kind) {
+    CreationKind.POEM -> bi(isTrad, "诗歌", "詩歌")
+    CreationKind.ESSAY -> bi(isTrad, "小作文", "小作文")
+}
+
+fun toneLabel(tone: Tone, isTrad: Boolean): String = when (tone) {
+    Tone.PING -> bi(isTrad, "平声", "平聲")
+    Tone.ZE -> bi(isTrad, "仄声", "仄聲")
+    Tone.BOTH -> bi(isTrad, "平仄两读", "平仄兩讀")
+    Tone.UNKNOWN -> bi(isTrad, "未收", "未收")
+}
+
+fun violationLabel(violation: Violation, isTrad: Boolean): String = when (violation) {
+    Violation.TONE -> bi(isTrad, "出律", "出律")
+    Violation.RHYME -> bi(isTrad, "出韵", "出韻")
+    Violation.LONE_PING -> bi(isTrad, "孤平", "孤平")
+    Violation.TRIPLE_PING -> bi(isTrad, "三平调", "三平調")
 }
 
 fun formatYearRange(birth: Int?, death: Int?): String? {

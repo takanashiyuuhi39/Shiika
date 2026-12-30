@@ -20,7 +20,6 @@ import me.yuuhi39.shiika.data.Bookmark
 import me.yuuhi39.shiika.data.BookmarkType
 import me.yuuhi39.shiika.data.CipaiPattern
 import me.yuuhi39.shiika.data.CustomFontManager
-import me.yuuhi39.shiika.data.DictionaryRepository
 import me.yuuhi39.shiika.data.Excerpt
 import me.yuuhi39.shiika.data.Folder
 import me.yuuhi39.shiika.data.FolderType
@@ -29,6 +28,7 @@ import me.yuuhi39.shiika.data.Note
 import me.yuuhi39.shiika.data.NoteType
 import me.yuuhi39.shiika.data.PoemDetail
 import me.yuuhi39.shiika.data.PoetryRepository
+import me.yuuhi39.shiika.data.ReferenceLookupRepository
 import me.yuuhi39.shiika.data.TextAnchor
 import me.yuuhi39.shiika.data.UserLibraryRepository
 import me.yuuhi39.shiika.prosody.RhymeSystem
@@ -52,7 +52,7 @@ class PoemReaderViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val poetryRepository: PoetryRepository,
     private val libraryRepository: UserLibraryRepository,
-    private val dictionaryRepository: DictionaryRepository,
+    private val referenceLookupRepository: ReferenceLookupRepository,
     private val prefsRepository: ReaderPreferencesRepository,
     private val customFontManager: CustomFontManager,
 ) : ViewModel() {
@@ -91,8 +91,8 @@ class PoemReaderViewModel @Inject constructor(
         .flatMapLatest { libraryRepository.observeNotesForPoem(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _dictionaryState = MutableStateFlow<DictionarySheetState?>(null)
-    val dictionaryState: StateFlow<DictionarySheetState?> = _dictionaryState.asStateFlow()
+    private val _dictionaryState = MutableStateFlow<ReferenceLookupUiState?>(null)
+    val dictionaryState: StateFlow<ReferenceLookupUiState?> = _dictionaryState.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -112,14 +112,25 @@ class PoemReaderViewModel @Inject constructor(
     fun lookupDictionary(query: String) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
-        _dictionaryState.value = DictionarySheetState(query = trimmed, loading = true)
+        _dictionaryState.value = ReferenceLookupUiState(query = trimmed, loading = true)
         viewModelScope.launch {
-            val result = dictionaryRepository.lookup(trimmed)
+            val result = executeReferenceLookup(referenceLookupRepository, trimmed)
             if (_dictionaryState.value?.query == trimmed) {
-                _dictionaryState.value = DictionarySheetState(
-                    query = trimmed,
-                    loading = false,
-                    result = result,
+                _dictionaryState.value = result
+            }
+        }
+    }
+
+    fun selectDictionaryRhymeChar(char: String) {
+        val current = _dictionaryState.value ?: return
+        if (char == current.selectedRhymeChar || char !in current.rhymeChars) return
+        viewModelScope.launch {
+            val rhymes = lookupRhymesForChar(char)
+            val latest = _dictionaryState.value ?: return@launch
+            if (latest.query == current.query) {
+                _dictionaryState.value = latest.copy(
+                    selectedRhymeChar = char,
+                    rhymeLookups = rhymes,
                 )
             }
         }
@@ -279,10 +290,18 @@ class PoemReaderViewModel @Inject constructor(
         }
     }
 
-    fun setProsodyEnabled(enabled: Boolean) {
+    fun setShowPingZe(enabled: Boolean) {
         viewModelScope.launch {
             prefsRepository.updatePoemOverride(canonicalPoemId) {
-                it.copy(prosodyEnabled = enabled)
+                it.copy(showPingZe = enabled)
+            }
+        }
+    }
+
+    fun setShowRhyme(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepository.updatePoemOverride(canonicalPoemId) {
+                it.copy(showRhyme = enabled)
             }
         }
     }
@@ -291,6 +310,14 @@ class PoemReaderViewModel @Inject constructor(
         viewModelScope.launch {
             prefsRepository.updatePoemOverride(canonicalPoemId) {
                 it.copy(rhymeSystem = system)
+            }
+        }
+    }
+
+    fun resetProsodyOverrides() {
+        viewModelScope.launch {
+            prefsRepository.updatePoemOverride(canonicalPoemId) {
+                it.copy(showPingZe = null, showRhyme = null, rhymeSystem = null)
             }
         }
     }

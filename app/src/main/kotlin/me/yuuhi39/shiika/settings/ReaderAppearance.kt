@@ -28,7 +28,8 @@ enum class AppearanceField {
     LINE_HEIGHT_MULTIPLIER,
     LETTER_SPACING_EM,
     PAGE_PADDING_DP,
-    PROSODY_ENABLED,
+    SHOW_PING_ZE,
+    SHOW_RHYME,
     RHYME_SYSTEM,
 }
 
@@ -41,6 +42,8 @@ data class GlobalAppearance(
     val letterSpacingEm: Float = 0.06f,
     val pagePaddingDp: Int = 24,
     val fontId: String = "default",
+    val showPingZe: Boolean = false,
+    val showRhyme: Boolean = false,
 ) {
     fun resolve(override: PoemAppearanceOverride?, isSystemDark: Boolean): EffectiveAppearance {
         val resolvedTheme = override?.readerTheme ?: readerTheme
@@ -70,6 +73,8 @@ data class GlobalAppearance(
             pagePaddingDp = (override?.pagePaddingDp ?: pagePaddingDp).coerceIn(8, 48),
             overriddenFields = override?.overriddenFields ?: emptySet(),
             fontId = fontId.ifBlank { "default" },
+            showPingZe = override?.showPingZe ?: showPingZe,
+            showRhyme = override?.showRhyme ?: showRhyme,
         )
     }
 }
@@ -82,7 +87,8 @@ data class PoemAppearanceOverride(
     val lineHeightMultiplier: Float? = null,
     val letterSpacingEm: Float? = null,
     val pagePaddingDp: Int? = null,
-    val prosodyEnabled: Boolean? = null,
+    val showPingZe: Boolean? = null,
+    val showRhyme: Boolean? = null,
     val rhymeSystem: RhymeSystem? = null,
 ) {
     val overriddenFields: Set<AppearanceField>
@@ -94,7 +100,8 @@ data class PoemAppearanceOverride(
             if (lineHeightMultiplier != null) add(AppearanceField.LINE_HEIGHT_MULTIPLIER)
             if (letterSpacingEm != null) add(AppearanceField.LETTER_SPACING_EM)
             if (pagePaddingDp != null) add(AppearanceField.PAGE_PADDING_DP)
-            if (prosodyEnabled != null) add(AppearanceField.PROSODY_ENABLED)
+            if (showPingZe != null) add(AppearanceField.SHOW_PING_ZE)
+            if (showRhyme != null) add(AppearanceField.SHOW_RHYME)
             if (rhymeSystem != null) add(AppearanceField.RHYME_SYSTEM)
         }
 
@@ -109,7 +116,8 @@ data class PoemAppearanceOverride(
         lineHeightMultiplier?.let { obj.put("lineHeightMultiplier", it.toDouble()) }
         letterSpacingEm?.let { obj.put("letterSpacingEm", it.toDouble()) }
         pagePaddingDp?.let { obj.put("pagePaddingDp", it) }
-        prosodyEnabled?.let { obj.put("prosodyEnabled", it) }
+        showPingZe?.let { obj.put("showPingZe", it) }
+        showRhyme?.let { obj.put("showRhyme", it) }
         rhymeSystem?.let { obj.put("rhymeSystem", it.name) }
         return obj.toString()
     }
@@ -119,6 +127,9 @@ data class PoemAppearanceOverride(
             if (json.isNullOrBlank()) return PoemAppearanceOverride()
             return runCatching {
                 val obj = JSONObject(json)
+                val legacyProsody = if (obj.has("prosodyEnabled")) obj.getBoolean("prosodyEnabled") else null
+                val showPingZe = if (obj.has("showPingZe")) obj.getBoolean("showPingZe") else legacyProsody
+                val showRhyme = if (obj.has("showRhyme")) obj.getBoolean("showRhyme") else legacyProsody
                 PoemAppearanceOverride(
                     writingMode = obj.optString("writingMode").takeIf { it.isNotEmpty() }
                         ?.let { runCatching { WritingMode.valueOf(it) }.getOrNull() },
@@ -134,7 +145,8 @@ data class PoemAppearanceOverride(
                         obj.getDouble("letterSpacingEm").toFloat()
                     } else null,
                     pagePaddingDp = if (obj.has("pagePaddingDp")) obj.getInt("pagePaddingDp") else null,
-                    prosodyEnabled = if (obj.has("prosodyEnabled")) obj.getBoolean("prosodyEnabled") else null,
+                    showPingZe = showPingZe,
+                    showRhyme = showRhyme,
                     rhymeSystem = obj.optString("rhymeSystem").takeIf { it.isNotEmpty() }
                         ?.let { runCatching { RhymeSystem.valueOf(it) }.getOrNull() },
                 )
@@ -154,6 +166,8 @@ data class EffectiveAppearance(
     val pagePaddingDp: Int,
     val overriddenFields: Set<AppearanceField>,
     val fontId: String = "default",
+    val showPingZe: Boolean = false,
+    val showRhyme: Boolean = false,
 ) {
     val isTrad: Boolean get() = scriptMode == ScriptMode.TRAD
 }
