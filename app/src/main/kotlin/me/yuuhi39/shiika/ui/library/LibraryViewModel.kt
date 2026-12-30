@@ -3,6 +3,7 @@ package me.yuuhi39.shiika.ui.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,7 @@ import me.yuuhi39.shiika.data.AuthorSummary
 import me.yuuhi39.shiika.data.CipaiWithCount
 import me.yuuhi39.shiika.data.CollectionWithCount
 import me.yuuhi39.shiika.data.DynastyWithCount
+import me.yuuhi39.shiika.data.FeaturedLineDetail
 import me.yuuhi39.shiika.data.FormCategoryCount
 import me.yuuhi39.shiika.data.PoetryRepository
 
@@ -28,6 +30,8 @@ enum class LibraryDimension {
 data class LibraryUiState(
     val selectedDimension: LibraryDimension = LibraryDimension.DYNASTY,
     val loading: Boolean = true,
+    val featuredLine: FeaturedLineDetail? = null,
+    val featuredLineCount: Int = 0,
     val dynasties: List<DynastyWithCount> = emptyList(),
     val formCategories: List<FormCategoryCount> = emptyList(),
     val cipaiList: List<CipaiWithCount> = emptyList(),
@@ -43,6 +47,9 @@ class LibraryViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
     private var authorFilterJob: Job? = null
+    private var featuredJob: Job? = null
+    private val baseDaySeed: Long = LocalDate.now().toEpochDay()
+    private var featuredOffset: Long = 0L
 
     init {
         loadAll()
@@ -51,6 +58,8 @@ class LibraryViewModel @Inject constructor(
     private fun loadAll() {
         viewModelScope.launch {
             _uiState.update { it.copy(loading = true) }
+            val featuredCount = poetryRepository.featuredLineCount()
+            val featured = poetryRepository.featuredLine(baseDaySeed)
             val dynasties = poetryRepository.listDynasties()
             val forms = poetryRepository.listFormCategories()
             val cipai = poetryRepository.listCipai()
@@ -59,12 +68,26 @@ class LibraryViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     loading = false,
+                    featuredLine = featured,
+                    featuredLineCount = featuredCount,
                     dynasties = dynasties,
                     formCategories = forms,
                     cipaiList = cipai,
                     collections = collections,
                     authors = authors,
                 )
+            }
+        }
+    }
+
+    fun nextFeaturedLine() {
+        featuredOffset += 1L
+        val seed = baseDaySeed + featuredOffset
+        featuredJob?.cancel()
+        featuredJob = viewModelScope.launch {
+            val next = poetryRepository.featuredLine(seed)
+            if (next != null) {
+                _uiState.update { it.copy(featuredLine = next) }
             }
         }
     }

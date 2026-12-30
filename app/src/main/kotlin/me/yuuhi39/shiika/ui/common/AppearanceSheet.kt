@@ -1,5 +1,6 @@
 package me.yuuhi39.shiika.ui.common
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -30,10 +32,13 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlin.math.roundToInt
+import me.yuuhi39.shiika.prosody.RhymeSystem
 import me.yuuhi39.shiika.settings.AppearanceField
 import me.yuuhi39.shiika.settings.EffectiveAppearance
 import me.yuuhi39.shiika.settings.ReaderTheme
@@ -57,6 +62,12 @@ fun AppearanceSheet(
     onResetOverrides: (() -> Unit)? = null,
     onlineWikiConsent: Boolean = false,
     onOnlineWikiConsentChange: ((Boolean) -> Unit)? = null,
+    prosodyEnabled: Boolean? = null,
+    prosodyRhymeSystem: RhymeSystem? = null,
+    prosodyRecommended: Boolean = false,
+    prosodySummary: String? = null,
+    onProsodyEnabledChange: ((Boolean) -> Unit)? = null,
+    onProsodyRhymeSystemChange: ((RhymeSystem) -> Unit)? = null,
 ) {
     val isTrad = effective.isTrad
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -211,6 +222,87 @@ fun AppearanceSheet(
                 },
             )
 
+            if (isPoemOverrideMode &&
+                prosodyEnabled != null &&
+                prosodyRhymeSystem != null &&
+                onProsodyEnabledChange != null &&
+                onProsodyRhymeSystemChange != null
+            ) {
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = bi(isTrad, "格律标注", "格律標註"),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (AppearanceField.PROSODY_ENABLED in effective.overriddenFields) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = ShiikaThemeExtras.colors.accentSoft,
+                                ) {
+                                    Text(
+                                        text = bi(isTrad, "已覆盖", "已覆蓋"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                        }
+                        val sub = when {
+                            prosodyEnabled && !prosodySummary.isNullOrBlank() -> prosodySummary
+                            !prosodyRecommended -> bi(
+                                isTrad,
+                                "此体裁默认关闭，可按需手动开启逐字平仄",
+                                "此體裁默認關閉，可按需手動開啟逐字平仄",
+                            )
+                            else -> bi(
+                                isTrad,
+                                "极轻角标点标注平仄与韵脚，不改变正文字色",
+                                "極輕角標點標註平仄與韻腳，不改變正文字色",
+                            )
+                        }
+                        Text(
+                            text = sub,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = prosodyEnabled,
+                        onCheckedChange = onProsodyEnabledChange,
+                    )
+                }
+
+                if (prosodyEnabled) {
+                    SettingLabel(
+                        title = bi(isTrad, "韵书选择", "韻書選擇"),
+                        overridden = AppearanceField.RHYME_SYSTEM in effective.overriddenFields,
+                        isTrad = isTrad,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RhymeSystem.entries.forEach { system ->
+                            SegmentedOption(
+                                label = rhymeSystemLabel(system, isTrad),
+                                selected = prosodyRhymeSystem == system,
+                                onClick = { onProsodyRhymeSystemChange(system) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    ProsodyLegendRow(cssTheme = effective.cssTheme, isTrad = isTrad)
+                }
+            }
+
             if (isPoemOverrideMode && onResetOverrides != null) {
                 Spacer(Modifier.height(4.dp))
                 OutlinedButton(
@@ -360,6 +452,76 @@ private fun SliderSetting(
             onValueChange = onValueChange,
             valueRange = valueRange,
             steps = steps,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProsodyLegendRow(
+    cssTheme: String,
+    isTrad: Boolean,
+) {
+    val pingColor = when (cssTheme) {
+        "eye_care" -> Color(0xFF3C666E)
+        "dark" -> Color(0xFF7FA7B0)
+        else -> Color(0xFF4B7078)
+    }
+    val zeColor = when (cssTheme) {
+        "eye_care" -> Color(0xFF7B6B58)
+        "dark" -> Color(0xFFADA08F)
+        else -> Color(0xFF8C7762)
+    }
+    val bothColor = when (cssTheme) {
+        "eye_care" -> Color(0x998F3E35)
+        "dark" -> Color(0xADCE7368)
+        else -> Color(0x94A23B32)
+    }
+    val rhymeColor = when (cssTheme) {
+        "eye_care" -> Color(0xD68F3E35)
+        "dark" -> Color(0xE0CE7368)
+        else -> Color(0xD6A23B32)
+    }
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp),
+    ) {
+        ProsodyLegendItem(color = pingColor, hollow = false, label = bi(isTrad, "平声", "平聲"))
+        ProsodyLegendItem(color = zeColor, hollow = false, label = bi(isTrad, "仄声", "仄聲"))
+        ProsodyLegendItem(color = bothColor, hollow = true, label = bi(isTrad, "古多音", "古多音"))
+        ProsodyLegendItem(color = rhymeColor, hollow = false, label = bi(isTrad, "韵脚", "韻腳"))
+    }
+}
+
+@Composable
+private fun ProsodyLegendItem(
+    color: Color,
+    hollow: Boolean,
+    label: String,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Canvas(modifier = Modifier.size(7.dp)) {
+            if (hollow) {
+                drawCircle(
+                    color = color,
+                    radius = size.minDimension / 2f - 0.8.dp.toPx(),
+                    style = Stroke(width = 1.2.dp.toPx()),
+                )
+            } else {
+                drawCircle(color = color, radius = size.minDimension / 2f)
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

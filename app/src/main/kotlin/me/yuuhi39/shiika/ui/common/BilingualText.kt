@@ -7,6 +7,7 @@ import me.yuuhi39.shiika.data.FolderType
 import me.yuuhi39.shiika.data.FormCategory
 import me.yuuhi39.shiika.data.PatternSource
 import me.yuuhi39.shiika.data.Scope
+import me.yuuhi39.shiika.prosody.RhymeSystem
 import me.yuuhi39.shiika.settings.ReaderTheme
 import me.yuuhi39.shiika.settings.WritingMode
 
@@ -76,6 +77,12 @@ fun readerThemeLabel(theme: ReaderTheme, isTrad: Boolean): String = when (theme)
     ReaderTheme.XUAN_PAPER -> bi(isTrad, "素白宣", "素白宣")
     ReaderTheme.EYE_CARE -> bi(isTrad, "浅竹青", "淺竹青")
     ReaderTheme.DARK -> bi(isTrad, "静夜墨", "靜夜墨")
+}
+
+fun rhymeSystemLabel(system: RhymeSystem, isTrad: Boolean): String = when (system) {
+    RhymeSystem.PINGSHUI -> bi(isTrad, "平水韵", "平水韻")
+    RhymeSystem.CILIN -> bi(isTrad, "词林正韵", "詞林正韻")
+    RhymeSystem.ZHONGHUA -> bi(isTrad, "中华新韵", "中華新韻")
 }
 
 fun formatYearRange(birth: Int?, death: Int?): String? {

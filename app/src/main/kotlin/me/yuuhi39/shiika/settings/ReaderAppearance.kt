@@ -1,5 +1,6 @@
 package me.yuuhi39.shiika.settings
 
+import me.yuuhi39.shiika.prosody.RhymeSystem
 import org.json.JSONObject
 
 enum class WritingMode(val cssValue: String) {
@@ -27,6 +28,8 @@ enum class AppearanceField {
     LINE_HEIGHT_MULTIPLIER,
     LETTER_SPACING_EM,
     PAGE_PADDING_DP,
+    PROSODY_ENABLED,
+    RHYME_SYSTEM,
 }
 
 data class GlobalAppearance(
@@ -77,6 +80,8 @@ data class PoemAppearanceOverride(
     val lineHeightMultiplier: Float? = null,
     val letterSpacingEm: Float? = null,
     val pagePaddingDp: Int? = null,
+    val prosodyEnabled: Boolean? = null,
+    val rhymeSystem: RhymeSystem? = null,
 ) {
     val overriddenFields: Set<AppearanceField>
         get() = buildSet {
@@ -87,6 +92,8 @@ data class PoemAppearanceOverride(
             if (lineHeightMultiplier != null) add(AppearanceField.LINE_HEIGHT_MULTIPLIER)
             if (letterSpacingEm != null) add(AppearanceField.LETTER_SPACING_EM)
             if (pagePaddingDp != null) add(AppearanceField.PAGE_PADDING_DP)
+            if (prosodyEnabled != null) add(AppearanceField.PROSODY_ENABLED)
+            if (rhymeSystem != null) add(AppearanceField.RHYME_SYSTEM)
         }
 
     val hasOverrides: Boolean get() = overriddenFields.isNotEmpty()
@@ -100,6 +107,8 @@ data class PoemAppearanceOverride(
         lineHeightMultiplier?.let { obj.put("lineHeightMultiplier", it.toDouble()) }
         letterSpacingEm?.let { obj.put("letterSpacingEm", it.toDouble()) }
         pagePaddingDp?.let { obj.put("pagePaddingDp", it) }
+        prosodyEnabled?.let { obj.put("prosodyEnabled", it) }
+        rhymeSystem?.let { obj.put("rhymeSystem", it.name) }
         return obj.toString()
     }
 
@@ -123,6 +132,9 @@ data class PoemAppearanceOverride(
                         obj.getDouble("letterSpacingEm").toFloat()
                     } else null,
                     pagePaddingDp = if (obj.has("pagePaddingDp")) obj.getInt("pagePaddingDp") else null,
+                    prosodyEnabled = if (obj.has("prosodyEnabled")) obj.getBoolean("prosodyEnabled") else null,
+                    rhymeSystem = obj.optString("rhymeSystem").takeIf { it.isNotEmpty() }
+                        ?.let { runCatching { RhymeSystem.valueOf(it) }.getOrNull() },
                 )
             }.getOrDefault(PoemAppearanceOverride())
         }

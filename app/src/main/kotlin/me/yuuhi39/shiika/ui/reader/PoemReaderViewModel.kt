@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.yuuhi39.shiika.data.Bookmark
 import me.yuuhi39.shiika.data.BookmarkType
+import me.yuuhi39.shiika.data.CipaiPattern
 import me.yuuhi39.shiika.data.DictionaryRepository
 import me.yuuhi39.shiika.data.Excerpt
 import me.yuuhi39.shiika.data.Folder
@@ -29,6 +30,7 @@ import me.yuuhi39.shiika.data.PoemDetail
 import me.yuuhi39.shiika.data.PoetryRepository
 import me.yuuhi39.shiika.data.TextAnchor
 import me.yuuhi39.shiika.data.UserLibraryRepository
+import me.yuuhi39.shiika.prosody.RhymeSystem
 import me.yuuhi39.shiika.settings.GlobalAppearance
 import me.yuuhi39.shiika.settings.PoemAppearanceOverride
 import me.yuuhi39.shiika.settings.ReaderPreferencesRepository
@@ -39,6 +41,7 @@ import me.yuuhi39.shiika.settings.WritingMode
 data class PoemReaderUiState(
     val loading: Boolean = true,
     val detail: PoemDetail? = null,
+    val cipaiPatterns: List<CipaiPattern> = emptyList(),
     val notFound: Boolean = false,
 )
 
@@ -91,9 +94,13 @@ class PoemReaderViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val detail = poetryRepository.poemDetail(poemId)
+            val patterns = detail?.poem?.cipaiId?.let { cipaiId ->
+                poetryRepository.cipaiDetail(cipaiId)?.patterns.orEmpty()
+            }.orEmpty()
             _uiState.value = PoemReaderUiState(
                 loading = false,
                 detail = detail,
+                cipaiPatterns = patterns,
                 notFound = detail == null,
             )
         }
@@ -265,6 +272,22 @@ class PoemReaderViewModel @Inject constructor(
         viewModelScope.launch {
             prefsRepository.updatePoemOverride(canonicalPoemId) {
                 it.copy(pagePaddingDp = value)
+            }
+        }
+    }
+
+    fun setProsodyEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepository.updatePoemOverride(canonicalPoemId) {
+                it.copy(prosodyEnabled = enabled)
+            }
+        }
+    }
+
+    fun setRhymeSystem(system: RhymeSystem) {
+        viewModelScope.launch {
+            prefsRepository.updatePoemOverride(canonicalPoemId) {
+                it.copy(rhymeSystem = system)
             }
         }
     }

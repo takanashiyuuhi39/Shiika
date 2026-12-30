@@ -9,6 +9,7 @@
   var currentVariantsByPara = {};
   var currentIsTrad = false;
   var currentHighlights = { excerpts: [], annotations: [] };
+  var currentProsody = { enabled: false, marksByPara: {} };
   var selectionTimer = null;
   var lastSelectionKey = "";
 
@@ -105,11 +106,52 @@
     return { excerpts: excerpts, annotations: annotations };
   }
 
-  function buildParagraphContent(pEl, text, chenziSpans, inlineVariants, paraExcerpts, paraAnnotations) {
+  function normalizeProsodyInput(prosodyInput) {
+    var parsed = prosodyInput;
+    if (typeof prosodyInput === "string") {
+      try {
+        parsed = JSON.parse(prosodyInput);
+      } catch (_err) {
+        return { enabled: false, marksByPara: {} };
+      }
+    }
+    if (!parsed || typeof parsed !== "object" || !parsed.enabled) {
+      return { enabled: false, marksByPara: {} };
+    }
+    var byPara = {};
+    var marks = Array.isArray(parsed.marks) ? parsed.marks : [];
+    for (var i = 0; i < marks.length; i++) {
+      var m = marks[i];
+      if (!m) continue;
+      if (typeof m.paragraphIndex !== "number" ||
+          typeof m.startOffset !== "number" ||
+          typeof m.endOffset !== "number") continue;
+      if (m.endOffset <= m.startOffset) continue;
+      if (!byPara[m.paragraphIndex]) byPara[m.paragraphIndex] = [];
+      byPara[m.paragraphIndex].push(m);
+    }
+    return { enabled: true, marksByPara: byPara };
+  }
+
+  function filterProsodyForParagraph(paraIndex, text) {
+    if (!currentProsody || !currentProsody.enabled) return [];
+    var list = currentProsody.marksByPara[paraIndex];
+    if (!Array.isArray(list) || list.length === 0) return [];
+    var valid = [];
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      if (m.startOffset < 0 || m.endOffset <= m.startOffset || m.endOffset > text.length) continue;
+      valid.push(m);
+    }
+    return valid;
+  }
+
+  function buildParagraphContent(pEl, text, chenziSpans, inlineVariants, paraExcerpts, paraAnnotations, paraProsody) {
     var len = text.length;
     var points = [0, len];
     var excerpts = paraExcerpts || [];
     var annotations = paraAnnotations || [];
+    var prosody = paraProsody || [];
     var i, s;
 
     for (i = 0; i < chenziSpans.length; i++) {
@@ -136,6 +178,12 @@
       var ae = Math.max(as, Math.min(len, s.endOffset));
       points.push(as, ae);
     }
+    for (i = 0; i < prosody.length; i++) {
+      s = prosody[i];
+      var ps = Math.max(0, Math.min(len, s.startOffset));
+      var pe = Math.max(ps, Math.min(len, s.endOffset));
+      points.push(ps, pe);
+    }
 
     points.sort(function (a, b) { return a - b; });
     var uniquePoints = [];
@@ -155,6 +203,7 @@
       var isExcerpt = false;
       var matchedVariant = null;
       var matchedAnnotation = null;
+      var matchedProsody = null;
       var j;
 
       for (j = 0; j < chenziSpans.length; j++) {
@@ -181,8 +230,14 @@
           break;
         }
       }
+      for (j = 0; j < prosody.length; j++) {
+        if (prosody[j].startOffset <= start && prosody[j].endOffset >= end) {
+          matchedProsody = prosody[j];
+          break;
+        }
+      }
 
-      if (!isChenzi && !matchedVariant && !isExcerpt && !matchedAnnotation) {
+      if (!isChenzi && !matchedVariant && !isExcerpt && !matchedAnnotation && !matchedProsody) {
         pEl.appendChild(document.createTextNode(segmentText));
       } else {
         var span = document.createElement("span");
@@ -196,6 +251,14 @@
         if (matchedAnnotation) {
           classes.push("user-annotation");
           span.setAttribute("data-note-id", matchedAnnotation.id);
+        }
+        if (matchedProsody) {
+          if (matchedProsody.tone) {
+            span.setAttribute("data-prosody-tone", matchedProsody.tone);
+          }
+          if (matchedProsody.rhyme) {
+            span.setAttribute("data-prosody-rhyme", "true");
+          }
         }
         if (matchedAnnotation || matchedVariant) {
           span.addEventListener("click", (function (noteId, vid) {
@@ -212,8 +275,11 @@
             };
           })(matchedAnnotation ? matchedAnnotation.id : null, matchedVariant ? matchedVariant.id : null));
         }
-        span.className = classes.join(" ");
-        // Do NOT set data-non-content on chenzi, inline variant, excerpt, or annotation spans; their text is poem content.
+        if (classes.length > 0) {
+          span.className = classes.join(" ");
+        }
+        // Do NOT set data-non-content on chenzi, inline variant, excerpt, annotation, or prosody spans;
+        // their text node is poem content, and prosody dots are pure CSS ::before/::after pseudo-elements.
         span.appendChild(document.createTextNode(segmentText));
         pEl.appendChild(span);
       }
@@ -368,19 +434,22 @@
     currentVariantsByPara = variantsByPara;
     currentIsTrad = !!payload.isTrad;
     currentHighlights = payload.highlights || { excerpts: [], annotations: [] };
+    currentProsody = normalizeProsodyInput(payload.prosody);
 
     for (i = 0; i < currentParagraphs.length; i++) {
       var pEl = document.createElement("p");
       pEl.className = "poem-paragraph";
       pEl.setAttribute("data-paragraph-index", String(i));
       var filtered = filterHighlightsForParagraph(i, currentParagraphs[i]);
+      var paraProsody = filterProsodyForParagraph(i, currentParagraphs[i]);
       buildParagraphContent(
         pEl,
         currentParagraphs[i],
         chenziByPara[i] || [],
         variantsByPara[i] || [],
         filtered.excerpts,
-        filtered.annotations
+        filtered.annotations,
+        paraProsody
       );
       body.appendChild(pEl);
     }
@@ -721,6 +790,32 @@
     }
   }, { passive: true });
 
+  function rebuildAllParagraphs() {
+    var savedLeft = viewport.scrollLeft;
+    var savedTop = viewport.scrollTop;
+    var nodes = root.querySelectorAll("[data-paragraph-index]");
+    for (var i = 0; i < nodes.length; i++) {
+      var pEl = nodes[i];
+      var pIdx = parseInt(pEl.getAttribute("data-paragraph-index"), 10);
+      if (isNaN(pIdx) || pIdx < 0 || pIdx >= currentParagraphs.length) continue;
+      clearNode(pEl);
+      var text = currentParagraphs[pIdx];
+      var filtered = filterHighlightsForParagraph(pIdx, text);
+      var paraProsody = filterProsodyForParagraph(pIdx, text);
+      buildParagraphContent(
+        pEl,
+        text,
+        currentChenziByPara[pIdx] || [],
+        currentVariantsByPara[pIdx] || [],
+        filtered.excerpts,
+        filtered.annotations,
+        paraProsody
+      );
+    }
+    viewport.scrollLeft = savedLeft;
+    viewport.scrollTop = savedTop;
+  }
+
   function updateHighlights(highlightsInput) {
     var parsed = highlightsInput;
     if (typeof highlightsInput === "string") {
@@ -738,34 +833,19 @@
     if (typeof parsed.isTrad === "boolean") {
       currentIsTrad = parsed.isTrad;
     }
+    rebuildAllParagraphs();
+  }
 
-    var savedLeft = viewport.scrollLeft;
-    var savedTop = viewport.scrollTop;
-    var nodes = root.querySelectorAll("[data-paragraph-index]");
-    for (var i = 0; i < nodes.length; i++) {
-      var pEl = nodes[i];
-      var pIdx = parseInt(pEl.getAttribute("data-paragraph-index"), 10);
-      if (isNaN(pIdx) || pIdx < 0 || pIdx >= currentParagraphs.length) continue;
-      clearNode(pEl);
-      var text = currentParagraphs[pIdx];
-      var filtered = filterHighlightsForParagraph(pIdx, text);
-      buildParagraphContent(
-        pEl,
-        text,
-        currentChenziByPara[pIdx] || [],
-        currentVariantsByPara[pIdx] || [],
-        filtered.excerpts,
-        filtered.annotations
-      );
-    }
-    viewport.scrollLeft = savedLeft;
-    viewport.scrollTop = savedTop;
+  function updateProsody(prosodyInput) {
+    currentProsody = normalizeProsodyInput(prosodyInput);
+    rebuildAllParagraphs();
   }
 
   window.ShiikaReader = {
     render: render,
     updateStyle: applyStyle,
     updateHighlights: updateHighlights,
+    updateProsody: updateProsody,
     clearSelection: function () {
       clearSelectionInternal(true);
     },

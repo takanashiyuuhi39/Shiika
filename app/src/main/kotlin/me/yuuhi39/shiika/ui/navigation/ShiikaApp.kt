@@ -371,6 +371,9 @@ fun ShiikaApp(
                         ) {
                             LibraryScreen(
                                 isTrad = isTrad,
+                                onPoemClick = { id ->
+                                    navController.navigate(Routes.poem(id))
+                                },
                                 onDynastyClick = { id, name ->
                                     navController.navigate(Routes.browse(title = name, dynastyId = id))
                                 },

@@ -33,6 +33,10 @@ html[data-theme="xuan_paper"] {
   --excerpt-bg: rgba(212, 162, 76, 0.16);
   --annotation-bg: rgba(61, 107, 118, 0.15);
   --annotation-line: rgba(61, 107, 118, 0.65);
+  --prosody-ping: #4B7078;
+  --prosody-ze: #8C7762;
+  --prosody-both: rgba(162, 59, 50, 0.58);
+  --prosody-rhyme: rgba(162, 59, 50, 0.84);
 }
 
 /* 浅竹青（护眼） — DESIGN.md §2.1 */
@@ -54,6 +58,10 @@ html[data-theme="eye_care"] {
   --excerpt-bg: rgba(196, 154, 68, 0.16);
   --annotation-bg: rgba(45, 96, 108, 0.16);
   --annotation-line: rgba(45, 96, 108, 0.65);
+  --prosody-ping: #3C666E;
+  --prosody-ze: #7B6B58;
+  --prosody-both: rgba(143, 62, 53, 0.60);
+  --prosody-rhyme: rgba(143, 62, 53, 0.84);
 }
 
 /* 静夜墨（深色） — DESIGN.md §2.1 */
@@ -75,6 +83,10 @@ html[data-theme="dark"] {
   --excerpt-bg: rgba(226, 178, 92, 0.17);
   --annotation-bg: rgba(120, 176, 190, 0.17);
   --annotation-line: rgba(120, 176, 190, 0.70);
+  --prosody-ping: #7FA7B0;
+  --prosody-ze: #ADA08F;
+  --prosody-both: rgba(206, 115, 104, 0.68);
+  --prosody-rhyme: rgba(206, 115, 104, 0.88);
 }
 
 * {
@@ -302,6 +314,84 @@ html, body {
 .user-excerpt.user-annotation {
   background-image: linear-gradient(var(--annotation-bg), var(--annotation-bg));
   background-color: var(--excerpt-bg);
+}
+
+/* Phase 3C: Ultra-light prosody corner dots via CSS pseudo-elements ONLY (zero DOM text nodes — R1 safe). */
+.poem-paragraph span[data-prosody-tone],
+.poem-paragraph span[data-prosody-rhyme="true"] {
+  position: relative;
+}
+
+.poem-paragraph span[data-prosody-tone]::after {
+  content: "";
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.poem-paragraph span[data-prosody-tone="ping"]::after {
+  background: var(--prosody-ping);
+}
+
+.poem-paragraph span[data-prosody-tone="ze"]::after {
+  background: var(--prosody-ze);
+}
+
+.poem-paragraph span[data-prosody-tone="both"]::after {
+  width: 4.5px;
+  height: 4.5px;
+  background: transparent;
+  border: 1.1px solid var(--prosody-both);
+}
+
+.poem-paragraph span[data-prosody-rhyme="true"]::before {
+  content: "";
+  position: absolute;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: var(--prosody-rhyme);
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.writing-horizontal .poem-paragraph span[data-prosody-tone]::after {
+  left: 50%;
+  bottom: -5px;
+  transform: translateX(-50%);
+}
+
+.writing-horizontal .poem-paragraph span[data-prosody-tone][data-prosody-rhyme="true"]::after {
+  left: calc(50% - 3px);
+  bottom: -5px;
+  transform: translateX(-50%);
+}
+
+.writing-horizontal .poem-paragraph span[data-prosody-rhyme="true"]::before {
+  left: calc(50% + 3px);
+  bottom: -5px;
+  transform: translateX(-50%);
+}
+
+.writing-vertical .poem-paragraph span[data-prosody-tone]::after {
+  left: -6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.writing-vertical .poem-paragraph span[data-prosody-tone][data-prosody-rhyme="true"]::after {
+  left: -6px;
+  top: calc(50% - 3px);
+  transform: translateY(-50%);
+}
+
+.writing-vertical .poem-paragraph span[data-prosody-rhyme="true"]::before {
+  left: -6px;
+  top: calc(50% + 3px);
+  transform: translateY(-50%);
 }
 
 .poem-divider {

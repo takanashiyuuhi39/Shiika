@@ -24,6 +24,8 @@ import me.yuuhi39.shiika.data.Granularity
 import me.yuuhi39.shiika.data.Note
 import me.yuuhi39.shiika.data.NoteType
 import me.yuuhi39.shiika.data.PoemDetail
+import me.yuuhi39.shiika.prosody.PoemProsodyAnalysis
+import me.yuuhi39.shiika.prosody.Tone
 import me.yuuhi39.shiika.settings.EffectiveAppearance
 import me.yuuhi39.shiika.ui.common.formCategoryLabel
 import me.yuuhi39.shiika.ui.common.subgenreLabel
@@ -292,9 +294,11 @@ class ShiikaWebView @JvmOverloads constructor(
     private var pendingPayloadJson: String? = null
     private var pendingStyleJson: String? = null
     private var pendingHighlightsJson: String? = null
+    private var pendingProsodyJson: String? = null
     private var lastRenderedKey: String? = null
     private var lastStyleJson: String? = null
     private var lastHighlightsJson: String? = null
+    private var lastProsodyJson: String? = null
     private var onReadyListeners = mutableListOf<() -> Unit>()
 
     val readerClient = ShiikaWebViewClient(assetLoader) {
@@ -311,6 +315,10 @@ class ShiikaWebView @JvmOverloads constructor(
         pendingHighlightsJson?.let { highlights ->
             pendingHighlightsJson = null
             evaluateJavascript("window.ShiikaReader.updateHighlights($highlights);", null)
+        }
+        pendingProsodyJson?.let { prosody ->
+            pendingProsodyJson = null
+            evaluateJavascript("window.ShiikaReader.updateProsody($prosody);", null)
         }
         val callbacks = onReadyListeners.toList()
         onReadyListeners.clear()
@@ -389,11 +397,13 @@ class ShiikaWebView @JvmOverloads constructor(
         lastRenderedKey = key
         lastStyleJson = styleJson
         lastHighlightsJson = null
+        lastProsodyJson = null
         renderPayloadJson(buildPoemPayloadJson(detail, appearance))
     }
 
     fun renderPayloadJson(payloadJson: String) {
         lastHighlightsJson = null
+        lastProsodyJson = null
         if (isReaderReady) {
             evaluateJavascript("window.ShiikaReader.render($payloadJson);", null)
         } else {
@@ -425,6 +435,22 @@ class ShiikaWebView @JvmOverloads constructor(
             evaluateJavascript("window.ShiikaReader.updateHighlights($highlightsJson);", null)
         } else {
             pendingHighlightsJson = highlightsJson
+        }
+    }
+
+    fun updateProsody(content: String, analysis: PoemProsodyAnalysis?, enabled: Boolean) {
+        updateProsodyJson(buildProsodyJson(content, analysis, enabled))
+    }
+
+    fun updateProsodyJson(prosodyJson: String) {
+        if (prosodyJson == lastProsodyJson && isReaderReady && pendingPayloadJson == null) {
+            return
+        }
+        lastProsodyJson = prosodyJson
+        if (isReaderReady && pendingPayloadJson == null) {
+            evaluateJavascript("window.ShiikaReader.updateProsody($prosodyJson);", null)
+        } else {
+            pendingProsodyJson = prosodyJson
         }
     }
 
@@ -571,5 +597,69 @@ fun buildHighlightsJson(
         put("isTrad", isTrad)
         put("excerpts", excerptsArr)
         put("annotations", annotationsArr)
+    }.toString()
+}
+
+fun buildProsodyJson(
+    content: String,
+    analysis: PoemProsodyAnalysis?,
+    enabled: Boolean,
+): String {
+    if (!enabled || analysis == null) {
+        return JSONObject().apply {
+            put("enabled", false)
+            put("marks", JSONArray())
+        }.toString()
+    }
+
+    val paragraphs = content.split("\n")
+    val paraStarts = IntArray(paragraphs.size)
+    var running = 0
+    for (i in paragraphs.indices) {
+        paraStarts[i] = running
+        running += paragraphs[i].length + 1
+    }
+
+    val marksArr = JSONArray()
+    var paraCursor = 0
+    for (line in analysis.lines) {
+        for (ch in line.chars) {
+            val toneKey = when (ch.tone) {
+                Tone.PING -> "ping"
+                Tone.ZE -> "ze"
+                Tone.BOTH -> "both"
+                Tone.UNKNOWN -> null
+            } ?: continue
+
+            val globalStart = ch.utf16Offset
+            val charLen = ch.char.length
+            while (paraCursor < paragraphs.lastIndex &&
+                globalStart >= paraStarts[paraCursor] + paragraphs[paraCursor].length + 1
+            ) {
+                paraCursor++
+            }
+            val pText = paragraphs.getOrNull(paraCursor) ?: continue
+            val localStart = globalStart - paraStarts[paraCursor]
+            val localEnd = localStart + charLen
+            if (localStart < 0 || localEnd > pText.length) continue
+            if (pText.substring(localStart, localEnd) != ch.char) continue
+
+            marksArr.put(
+                JSONObject().apply {
+                    put("paragraphIndex", paraCursor)
+                    put("startOffset", localStart)
+                    put("endOffset", localEnd)
+                    put("tone", toneKey)
+                    if (ch.isRhymePosition) {
+                        put("rhyme", true)
+                    }
+                },
+            )
+        }
+    }
+
+    return JSONObject().apply {
+        put("enabled", true)
+        put("marks", marksArr)
     }.toString()
 }

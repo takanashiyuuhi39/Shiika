@@ -62,6 +62,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -82,13 +83,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.yuuhi39.shiika.data.BookmarkType
 import me.yuuhi39.shiika.data.Excerpt
 import me.yuuhi39.shiika.data.Note
 import me.yuuhi39.shiika.data.NoteType
 import me.yuuhi39.shiika.data.PoemVariant
 import me.yuuhi39.shiika.data.TextAnchor
+import me.yuuhi39.shiika.prosody.CipaiPatternParser
+import me.yuuhi39.shiika.prosody.PoemProsodyAnalysis
+import me.yuuhi39.shiika.prosody.ProsodyEngine
 import me.yuuhi39.shiika.settings.WritingMode
 import me.yuuhi39.shiika.ui.common.AppearanceSheet
 import me.yuuhi39.shiika.ui.common.BookmarkFolderSheet
@@ -126,6 +132,7 @@ fun PoemReaderScreen(
     var showBookmarkSheet by remember { mutableStateOf(false) }
     var showVariantsSheet by remember { mutableStateOf(false) }
     var showNotesExcerptsSheet by remember { mutableStateOf(false) }
+    var shareCardRequest by remember { mutableStateOf<ShareCardRequest?>(null) }
     var activeVariant by remember { mutableStateOf<PoemVariant?>(null) }
     var pendingAnnotationAnchor by remember { mutableStateOf<TextAnchor?>(null) }
     var editingNote by remember { mutableStateOf<Note?>(null) }
@@ -161,6 +168,70 @@ fun PoemReaderScreen(
     val isBookmarked = poemBookmarks.isNotEmpty()
     val bookmarkedFolderIds = remember(poemBookmarks) {
         poemBookmarks.mapTo(HashSet()) { it.folderId }
+    }
+
+    val recommendedProsody = remember(detail?.poem?.id) {
+        detail?.let {
+            ProsodyEngine.recommendedEnabled(
+                subgenre = it.poem.subgenre,
+                dynastyId = it.poem.dynastyId,
+                formCategory = it.poem.formCategory.name,
+            )
+        } ?: false
+    }
+    val defaultRhymeSystem = remember(detail?.poem?.id) {
+        detail?.let {
+            ProsodyEngine.defaultSystem(
+                subgenre = it.poem.subgenre,
+                formCategory = it.poem.formCategory.name,
+            )
+        } ?: ProsodyEngine.defaultSystem(null)
+    }
+    val prosodyEnabled = poemOverride.prosodyEnabled ?: recommendedProsody
+    val activeRhymeSystem = poemOverride.rhymeSystem ?: defaultRhymeSystem
+
+    val prosodyAnalysis by produceState<PoemProsodyAnalysis?>(
+        initialValue = null,
+        key1 = detail?.poem?.id,
+        key2 = isTrad,
+        key3 = Triple(prosodyEnabled, activeRhymeSystem, uiState.cipaiPatterns),
+    ) {
+        if (detail == null || !prosodyEnabled) {
+            value = null
+            return@produceState
+        }
+        val content = if (isTrad) detail.poem.contentTrad else detail.poem.contentSimp
+        val cipaiPatterns = uiState.cipaiPatterns
+        value = withContext(Dispatchers.Default) {
+            val hanCount = content.codePoints().filter {
+                Character.UnicodeScript.of(it) == Character.UnicodeScript.HAN
+            }.count().toInt()
+            val matchedPattern = cipaiPatterns
+                .asSequence()
+                .map { CipaiPatternParser.parse(it.patternText) }
+                .filter { it.stanzas.isNotEmpty() }
+                .firstOrNull { it.charCount == hanCount }
+            ProsodyEngine.analyze(
+                text = content,
+                subgenre = detail.poem.subgenre.takeIf { it.isNotBlank() },
+                dynastyId = detail.poem.dynastyId,
+                system = activeRhymeSystem,
+                pattern = matchedPattern,
+                formCategory = detail.poem.formCategory.name,
+            )
+        }
+    }
+
+    val prosodySummary = remember(prosodyAnalysis, isTrad) {
+        val a = prosodyAnalysis ?: return@remember null
+        val parts = buildList {
+            a.detectedForm?.takeIf { it.isNotBlank() }?.let { add(it) }
+            if (a.dominantRhymeGroups.isNotEmpty()) {
+                val label = bi(isTrad, "韵部：", "韻部：")
+                add(label + a.dominantRhymeGroups.take(2).joinToString(" / "))
+            }
+        }
+        parts.joinToString(" · ").ifBlank { null }
     }
 
     // Keep listener bound to latest poem detail, notes, and callbacks.
@@ -335,7 +406,7 @@ fun PoemReaderScreen(
                                     .clickable { showNotesExcerptsSheet = true },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                val count = notes.size + excerpts.size
+                                val count = notes.size
                                 Text(
                                     text = if (count > 0) {
                                         bi(isTrad, "批注（$count）", "批註（$count）")
@@ -353,14 +424,18 @@ fun PoemReaderScreen(
                                     .weight(1f)
                                     .fillMaxHeight()
                                     .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         val title = if (isTrad) detail.poem.titleTrad else detail.poem.titleSimp
                                         val dynasty = if (isTrad) detail.dynasty.nameTrad else detail.dynasty.nameSimp
                                         val author = if (isTrad) detail.author.nameTrad else detail.author.nameSimp
                                         val content = if (isTrad) detail.poem.contentTrad else detail.poem.contentSimp
-                                        sharePlainText(
-                                            context = context,
-                                            text = "$title\n$dynasty · $author\n\n$content",
-                                            chooserTitle = bi(isTrad, "分享诗词", "分享詩詞"),
+                                        shareCardRequest = ShareCardRequest(
+                                            title = title,
+                                            dynasty = dynasty,
+                                            author = author,
+                                            bodyText = content,
+                                            isExcerpt = false,
+                                            isTrad = isTrad,
                                         )
                                     },
                                 contentAlignment = Alignment.Center,
@@ -420,8 +495,10 @@ fun PoemReaderScreen(
                                 }
                             },
                             update = { wv ->
+                                val content = if (effective.isTrad) detail.poem.contentTrad else detail.poem.contentSimp
                                 wv.renderPoem(detail, effective)
                                 wv.updateHighlights(excerpts, notes, effective.isTrad)
+                                wv.updateProsody(content, prosodyAnalysis, prosodyEnabled)
                             },
                             onRelease = { wv ->
                                 if (webViewRef === wv) webViewRef = null
@@ -535,13 +612,16 @@ fun PoemReaderScreen(
                                     val title = if (isTrad) detail.poem.titleTrad else detail.poem.titleSimp
                                     val dynasty = if (isTrad) detail.dynasty.nameTrad else detail.dynasty.nameSimp
                                     val author = if (isTrad) detail.author.nameTrad else detail.author.nameSimp
-                                    val shareBody = "「${activeSel.quoted}」\n—— ${dynasty}·${author}《${title}》"
+                                    val quoted = activeSel.quoted
                                     webViewRef?.clearReaderSelection()
                                     selectionEvent = null
-                                    sharePlainText(
-                                        context = context,
-                                        text = shareBody,
-                                        chooserTitle = bi(isTrad, "分享选段", "分享選段"),
+                                    shareCardRequest = ShareCardRequest(
+                                        title = title,
+                                        dynasty = dynasty,
+                                        author = author,
+                                        bodyText = quoted,
+                                        isExcerpt = true,
+                                        isTrad = isTrad,
                                     )
                                 },
                                 onDismiss = {
@@ -697,6 +777,28 @@ fun PoemReaderScreen(
         )
     }
 
+    shareCardRequest?.let { req ->
+        ShareCardSheet(
+            request = req,
+            cssTheme = effective.cssTheme,
+            onDismiss = { shareCardRequest = null },
+            onSharePlainText = {
+                sharePlainText(
+                    context = context,
+                    text = req.plainTextForShare(),
+                    chooserTitle = if (req.isExcerpt) {
+                        bi(isTrad, "分享选段", "分享選段")
+                    } else {
+                        bi(isTrad, "分享诗词", "分享詩詞")
+                    },
+                )
+            },
+            onError = { msg ->
+                scope.launch { snackbarHostState.showSnackbar(msg) }
+            },
+        )
+    }
+
     if (showAppearanceSheet) {
         AppearanceSheet(
             effective = effective,
@@ -710,6 +812,12 @@ fun PoemReaderScreen(
             onLetterSpacingChange = viewModel::setLetterSpacingEm,
             onPagePaddingChange = viewModel::setPagePaddingDp,
             onResetOverrides = viewModel::resetPoemOverrides,
+            prosodyEnabled = prosodyEnabled,
+            prosodyRhymeSystem = activeRhymeSystem,
+            prosodyRecommended = recommendedProsody,
+            prosodySummary = prosodySummary,
+            onProsodyEnabledChange = viewModel::setProsodyEnabled,
+            onProsodyRhymeSystemChange = viewModel::setRhymeSystem,
         )
     }
     }
