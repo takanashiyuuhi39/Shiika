@@ -23,4 +23,5 @@ abstract class PoetryCoreDatabase : RoomDatabase() {
 )
 abstract class UserDataDatabase : RoomDatabase() {
     internal abstract fun library(): LibraryDao
+    internal abstract fun backup(): BackupDao
 }

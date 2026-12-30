@@ -1,0 +1,222 @@
+package me.yuuhi39.shiika.data
+
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingSource
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+
+class OfflinePackManagerTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val factory = DatabaseFactory(context)
+    private val repo: PoetryRepository = LocalPoetryRepository(factory)
+    private val privacy = LocalPrivacyConsentManager()
+    private val manager = OfflinePackManager(factory, privacy)
+    private val poetry = PackType.POETRY_FULL
+    private val dictionary = PackType.DICTIONARY
+    private val id = "poem:tang:du_mu:qiu_xi"
+
+    @After fun clean() {
+        runBlocking { manager.removePack(poetry) }
+        factory.close()
+        PackType.entries.forEach { File(context.filesDir, it.fileName).delete() }
+    }
+
+    private suspend fun install(sql: String, type: PackType = poetry): PackOperationResult {
+        val file = File.createTempFile("fixture", ".db", context.cacheDir)
+        try {
+            context.assets.open("databases/${type.builtIn}").use { input ->
+                file.outputStream().use { input.copyTo(it) }
+            }
+            BundledSQLiteDriver().open(file.path).use { it.execSQL(sql) }
+            return file.inputStream().use { manager.importPack(type, it) }
+        } finally {
+            file.delete()
+        }
+    }
+
+    private suspend fun activate(marker: String) {
+        val result = install("UPDATE poems SET notes='$marker' WHERE id='$id'")
+        assertTrue(result.toString(), result is PackOperationResult.Installed)
+        assertEquals(marker, repo.poem(id)?.notes)
+    }
+
+    @Test fun concurrentReadersAndPagingSurviveCoreFullReplacementAndRemoval() = runBlocking {
+        withTimeout(90_000) {
+            val reads = AtomicInteger()
+            val original = repo.poem(id)
+            val jobs = List(4) { worker ->
+                launch(Dispatchers.Default) {
+                    while (isActive) {
+                        if (worker % 2 == 0) {
+                            assertEquals(id, repo.poemDetail(id)?.poem?.id)
+                        } else {
+                            val source = repo.browsePoems(PoemFilter())
+                            when (val page = source.load(PagingSource.LoadParams.Refresh(null, 12, false))) {
+                                is PagingSource.LoadResult.Error -> throw page.throwable
+                                is PagingSource.LoadResult.Invalid -> Unit
+                                is PagingSource.LoadResult.Page -> assertTrue(page.data.isNotEmpty())
+                            }
+                        }
+                        reads.incrementAndGet()
+                    }
+                }
+            }
+            try {
+                repeat(2) { round ->
+                    val core = repo.search("月")
+                    activate("A")
+                    assertTrue(core.invalid)
+                    val full = repo.searchSummaries("月")
+                    val old = File(context.filesDir, poetry.fileName).canonicalFile
+                    val entered = CompletableDeferred<Unit>()
+                    val resume = CompletableDeferred<Unit>()
+                    val pending = async(Dispatchers.IO) {
+                        factory.read {
+                            entered.complete(Unit)
+                            resume.await()
+                            find(id)?.notes
+                        }
+                    }
+                    entered.await()
+                    val before = reads.get()
+                    try {
+                        activate("B")
+                        assertTrue(full.invalid)
+                        assertTrue(old.isFile)
+                    } finally {
+                        resume.complete(Unit)
+                    }
+                    assertEquals("A", pending.await())
+                    assertTrue(full.load(PagingSource.LoadParams.Refresh(null, 5, false))
+                        is PagingSource.LoadResult.Invalid)
+                    val source = repo.browsePoems(PoemFilter())
+                    assertTrue(manager.removePack(poetry))
+                    assertTrue(source.invalid)
+                    assertEquals(original, repo.poem(id))
+                    assertEquals((round + 1) * 3L, repo.libraryGeneration.value)
+                    assertTrue(reads.get() > before)
+                    assertEquals(poetry.builtIn, manager.status(poetry).activeSource)
+                }
+            } finally {
+                jobs.forEach { it.cancel() }
+                jobs.forEach { it.join() }
+            }
+            val dir = File(context.noBackupFilesDir, "poetry-readers")
+            assertTrue("$dir -> ${dir.canonicalPath}: ${dir.list()?.toList()}", dir.listFiles().orEmpty().isEmpty())
+        }
+    }
+
+    @Test fun pagerAutomaticallyRebuildsAndInstalledGenerationSurvivesReopen() = runBlocking {
+        withTimeout(30_000) {
+            val pages = Channel<PagingSource<Int, PoemSummary>>(Channel.UNLIMITED)
+            val collection = launch {
+                Pager(PagingConfig(pageSize = 10)) {
+                    repo.searchSummaries("月").also { pages.trySend(it) }
+                }.flow.take(4).collect {}
+            }
+            val original = pages.receive()
+            activate("first")
+            val first = pages.receive()
+            assertTrue(original.invalid)
+            activate("second")
+            val second = pages.receive()
+            assertTrue(first.invalid)
+            assertFalse(second.invalid)
+            DatabaseFactory(context).use { reopened ->
+                assertEquals("second", LocalPoetryRepository(reopened).poem(id)?.notes)
+                val state = OfflinePackManager(reopened, privacy).status(poetry)
+                assertTrue(state.installed && state.sizeBytes > 0)
+            }
+            assertTrue(manager.removePack(poetry))
+            assertFalse(pages.receive().invalid)
+            assertTrue(second.invalid)
+            collection.join()
+        }
+    }
+
+    @Test fun invalidInputsNeverReplaceTheActiveLibrary() = runBlocking {
+        activate("intact")
+        val source = repo.search("月")
+        val corrupt = ByteArray(512) { 1 }
+        assertEquals(PackOperationResult.InvalidDatabase, manager.importPack(poetry, corrupt.inputStream()))
+        assertEquals(PackOperationResult.HashMismatch,
+            manager.importPack(poetry, corrupt.inputStream(), "0".repeat(64)))
+        assertEquals(PackOperationResult.InvalidDatabase, install("DROP TABLE featured_lines"))
+        assertEquals(PackOperationResult.InvalidDatabase, install("PRAGMA user_version = 1"))
+        assertEquals(PackOperationResult.InvalidDatabase, install("ALTER TABLE poems RENAME COLUMN title_simp TO x"))
+        assertEquals(PackOperationResult.InvalidDatabase, install("DROP TABLE kangxi_entries", dictionary))
+        assertFalse(source.invalid)
+        assertEquals(1L, repo.libraryGeneration.value)
+        assertEquals("intact", repo.poem(id)?.notes)
+        assertFalse(context.filesDir.listFiles().orEmpty().any { it.name.startsWith("pack-") })
+    }
+
+    @Test fun streamedPoetryDownloadAndRollbackPreserveUserData() = runBlocking {
+        val library = LocalUserLibraryRepository(factory, GuestAuthProvider)
+        val note = Note(poemId = id, noteType = NoteType.WHOLE, body = "保留")
+        library.add(note)
+        val original = repo.poem(id)
+        activate("local")
+        privacy.setConsent(true)
+        LoopbackServer().use { server ->
+            server.body = "broken".toByteArray()
+            assertEquals(PackOperationResult.InvalidDatabase, manager.downloadPack(poetry, server.url))
+            assertEquals("local", repo.poem(id)?.notes)
+            val old = repo.search("月")
+            server.body = context.assets.open("databases/poetry_core.db").use { it.readBytes() }
+            var chunks = 0
+            val result = manager.downloadPack(poetry, server.url) { _, _ -> chunks++ }
+            assertTrue(result is PackOperationResult.Installed)
+            assertTrue(chunks > 1 && old.invalid)
+            assertEquals(original, repo.poem(id))
+            assertEquals(note, library.note(note.id))
+            assertTrue(manager.removePack(poetry))
+            assertFalse(File(context.filesDir, poetry.fileName).exists())
+            assertEquals(note, library.note(note.id))
+        }
+    }
+
+    @Test fun loopbackDownloadIsGatedVerifiedAndReversible() = runBlocking {
+        LoopbackServer().use { server ->
+            val repo = LocalDictionaryRepository(context)
+            server.body = context.assets.open("databases/dict_seed.db").use { it.readBytes() }
+            val hash = MessageDigest.getInstance("SHA-256").digest(server.body).joinToString("") { "%02x".format(it) }
+            assertEquals(PackOperationResult.ConsentRequired, manager.downloadPack(dictionary, server.url))
+            privacy.setConsent(true)
+            assertEquals(PackOperationResult.InvalidUrl, manager.downloadPack(dictionary, "http://example.org"))
+            assertEquals(0, server.requests.get())
+            assertEquals(PackOperationResult.HashMismatch, manager.downloadPack(dictionary, server.url, "bad"))
+            var size = 0L
+            val result = manager.downloadPack(dictionary, server.url, hash) { done, total ->
+                assertEquals(server.body.size.toLong(), total)
+                assertTrue(done > size)
+                size = done
+            }
+            assertTrue(result.toString(), result is PackOperationResult.Installed)
+            assertEquals(server.body.size.toLong(), size)
+            assertEquals(PackState(dictionary.fileName, size, true), manager.state.value[dictionary])
+            assertEquals(DictionaryStatus.INSTALLED_FULL, repo.lookup("明月").status)
+            assertEquals(0L, factory.libraryGeneration.value)
+            assertTrue(manager.removePack(dictionary))
+            assertFalse(manager.status(dictionary).installed)
+            assertEquals(DictionaryStatus.INSTALLED_SEED, repo.lookup("明月").status)
+        }
+    }
+}

@@ -3,6 +3,7 @@ package me.yuuhi39.shiika.data
 import androidx.paging.PagingSource
 import androidx.room.Embedded
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 interface AuthProvider {
     val userId: String
@@ -13,6 +14,8 @@ object GuestAuthProvider : AuthProvider {
 }
 
 interface PoetryRepository {
+    val libraryGeneration: StateFlow<Long>
+
     /** Stable for the same seed and library. An empty library returns null. */
     suspend fun featuredLine(seed: Long): FeaturedLineDetail?
     suspend fun featuredLineCount(): Int
@@ -35,31 +38,30 @@ interface PoetryRepository {
 }
 
 class LocalPoetryRepository(private val databases: DatabaseFactory) : PoetryRepository {
-    // Resolve once per operation. A prior DAO may belong to the now-inactive database.
-    private val dao get() = databases.poetry().poems()
+    override val libraryGeneration = databases.libraryGeneration
 
-    override suspend fun featuredLine(seed: Long) = dao.featuredLine(seed)
-    override suspend fun featuredLineCount() = dao.featuredLineCount()
+    override suspend fun featuredLine(seed: Long) = databases.read { featuredLine(seed) }
+    override suspend fun featuredLineCount() = databases.read { featuredLineCount() }
+    override suspend fun poem(id: String) = databases.read { find(id) }
+    override suspend fun summariesByIds(ids: List<String>) = databases.read { summariesByIds(ids) }
 
-    override fun search(keyword: String, scope: Scope) = dao.search(keyword, scope)
-    override suspend fun poem(id: String) = dao.find(id)
-    override suspend fun summariesByIds(ids: List<String>) =
-        if (ids.isEmpty()) emptyList() else dao.summariesByIds(ids)
-    override fun searchSummaries(keyword: String, scope: Scope) = dao.searchSummaries(keyword, scope)
-    override fun browsePoems(filter: PoemFilter) = dao.browse(
-        filter.dynastyId, filter.formCategory, filter.subgenre,
-        filter.cipaiId, filter.collectionId, filter.authorId,
-    )
+    override fun search(keyword: String, scope: Scope) = databases.paging { search(keyword, scope) }
+    override fun searchSummaries(keyword: String, scope: Scope) =
+        databases.paging { searchSummaries(keyword, scope) }
+    override fun browsePoems(filter: PoemFilter) = databases.paging {
+        browse(filter.dynastyId, filter.formCategory, filter.subgenre,
+            filter.cipaiId, filter.collectionId, filter.authorId)
+    }
 
-    override suspend fun listDynasties() = dao.listDynasties()
-    override suspend fun listFormCategories() = dao.listFormCategories()
-    override suspend fun listCollections() = dao.listCollections()
-    override suspend fun listCipai() = dao.listCipai()
-    override suspend fun listAuthors(dynastyId: String?) = dao.listAuthors(dynastyId)
+    override suspend fun listDynasties() = databases.read { listDynasties() }
+    override suspend fun listFormCategories() = databases.read { listFormCategories() }
+    override suspend fun listCollections() = databases.read { listCollections() }
+    override suspend fun listCipai() = databases.read { listCipai() }
+    override suspend fun listAuthors(dynastyId: String?) = databases.read { listAuthors(dynastyId) }
 
-    override suspend fun poemDetail(id: String) = dao.poemDetail(id)
-    override suspend fun authorDetail(id: String) = dao.authorDetail(id)
-    override suspend fun cipaiDetail(id: String) = dao.cipaiDetail(id)
+    override suspend fun poemDetail(id: String) = databases.read { poemDetail(id) }
+    override suspend fun authorDetail(id: String) = databases.read { authorDetail(id) }
+    override suspend fun cipaiDetail(id: String) = databases.read { cipaiDetail(id) }
 }
 
 data class FolderWithCount(@Embedded val folder: Folder, val itemCount: Int)
