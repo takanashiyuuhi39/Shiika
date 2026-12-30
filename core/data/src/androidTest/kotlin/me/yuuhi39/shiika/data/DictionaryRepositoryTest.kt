@@ -14,6 +14,26 @@ class DictionaryRepositoryTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val repo: DictionaryRepository = LocalDictionaryRepository(context)
 
+    @Test fun aggregateResolvesAliasesAndOldTwoTableSeed() = runBlocking {
+        DatabaseFactory(context).use { factory ->
+            val reference: ReferenceLookupRepository = LocalReferenceLookupRepository(factory)
+            val author = reference.lookup("「東坡」").authors.single()
+            assertEquals("苏轼", author.author.nameSimp)
+            assertTrue(author.aliases.any { it.aliasSimp == "子瞻" })
+            assertEquals(author, reference.lookup("苏轼").authors.single())
+            val tune = reference.lookup("憶仙姿").cipai.single()
+            assertEquals("如梦令", tune.cipai.canonicalNameSimp)
+            assertEquals(7, tune.variantCount)
+            assertTrue(tune.aliases.any { it.aliasSimp == "宴桃源" })
+            assertEquals(tune, reference.lookup("如夢令").cipai.single())
+            val seed = reference.lookup("風").dictionary
+            assertTrue(seed.kangxiEntries.isNotEmpty())
+            assertTrue(seed.shuowenEntries.isEmpty())
+            assertTrue(reference.lookup("一毛不拔").dictionary.idiomEntries.isEmpty())
+            assertTrue(reference.lookup("春风").dictionary.moedictEntries.isNotEmpty())
+        }
+    }
+
     @Test
     fun seedMatchesExactWordsAcrossScriptsAndPunctuation() = runBlocking {
         for ((trad, simp) in listOf("宮闕" to "宫阙", "銀燭" to "银烛", "流螢" to "流萤", "明月" to "明月")) {

@@ -67,6 +67,11 @@ class LocalPoetryRepository(private val databases: DatabaseFactory) : PoetryRepo
 data class FolderWithCount(@Embedded val folder: Folder, val itemCount: Int)
 
 interface UserLibraryRepository {
+    fun observeCreations(kind: CreationKind? = null): Flow<List<Creation>>
+    suspend fun creation(id: String): Creation?
+    suspend fun saveCreation(item: Creation): Boolean
+    suspend fun deleteCreation(id: String): Boolean
+
     suspend fun add(item: Folder)
     suspend fun folder(id: String): Folder?
     fun observeFolders(): Flow<List<FolderWithCount>>
@@ -99,6 +104,15 @@ class LocalUserLibraryRepository(
     private val auth: AuthProvider,
 ) : UserLibraryRepository {
     private val dao get() = databases.user.library()
+
+    override fun observeCreations(kind: CreationKind?) = dao.observeCreations(auth.userId, kind)
+    override suspend fun creation(id: String) = dao.creation(id, auth.userId)
+    override suspend fun saveCreation(item: Creation): Boolean {
+        require(item.id.isNotBlank() && item.sync.ownerUserId == auth.userId && item.sync.deletedAt == null)
+        return dao.saveCreation(item)
+    }
+    override suspend fun deleteCreation(id: String) =
+        dao.deleteCreation(id, auth.userId, System.currentTimeMillis()) == 1
 
     override suspend fun add(item: Folder) {
         require(item.sync.ownerUserId == auth.userId)

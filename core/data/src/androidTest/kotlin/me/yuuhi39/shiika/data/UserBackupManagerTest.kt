@@ -36,7 +36,7 @@ class UserBackupManagerTest {
 
     private suspend fun clearOwner() {
         db.user.useWriterConnection { connection ->
-            for (table in listOf("bookmarks", "folders", "excerpts", "notes")) {
+            for (table in listOf("bookmarks", "folders", "excerpts", "notes", "creations")) {
                 connection.usePrepared("DELETE FROM $table WHERE owner_user_id=?") {
                     it.bindText(1, auth.userId)
                     it.step()
@@ -46,6 +46,72 @@ class UserBackupManagerTest {
     }
 
     private fun JSONObject.row(key: String) = getJSONArray(key).getJSONObject(0)
+
+    @Test fun creationCrudFiltersOwnersAndRejectsStaleSaves() = runBlocking {
+        val essay = Creation(sync = sync, kind = CreationKind.ESSAY, title = "春", content = "初稿")
+        val poem = Creation(sync = sync, kind = CreationKind.POEM, title = "秋", content = "秋风")
+        assertTrue(repo.saveCreation(essay))
+        assertTrue(repo.saveCreation(poem))
+        assertEquals(2, repo.observeCreations().first().size)
+        assertEquals(listOf(poem), repo.observeCreations(CreationKind.POEM).first())
+        val other = LocalUserLibraryRepository(db, GuestAuthProvider)
+        assertNull(other.creation(essay.id))
+        assertFalse(other.saveCreation(essay.copy(sync = SyncMetadata())))
+        assertFalse(other.deleteCreation(essay.id))
+        assertTrue(repo.saveCreation(essay.copy(content = "再改")))
+        val edited = checkNotNull(repo.creation(essay.id))
+        assertEquals("再改", edited.content)
+        assertEquals(sync.createdAt, edited.sync.createdAt)
+        assertEquals(SyncStatus.DIRTY, edited.sync.syncStatus)
+        assertTrue(repo.deleteCreation(essay.id))
+        assertFalse(repo.deleteCreation(essay.id))
+        assertFalse(repo.saveCreation(edited))
+        assertNull(repo.creation(essay.id))
+        assertTrue(repo.observeCreations(CreationKind.ESSAY).first().isEmpty())
+        assertNotNull(db.user.backup().snapshot(auth.userId).creations.single { it.id == essay.id }.sync.deletedAt)
+    }
+
+    @Test fun v2RestoreLeavesExistingCreationsAlone() = runBlocking {
+        seed()
+        val legacy = JSONObject(backups.exportJson()).put("schemaVersion", 2)
+        legacy.remove("creations")
+        clearOwner()
+        val essay = Creation(sync = sync, kind = CreationKind.ESSAY, title = "", content = "手记")
+        assertTrue(repo.saveCreation(essay))
+        assertEquals(5, backups.importJson(legacy.toString()).inserted)
+        assertEquals(essay, repo.creation(essay.id))
+        assertEquals(note, repo.note(note.id))
+        assertEquals(5, backups.importJson(legacy.toString()).skipped)
+        legacy.put("schemaVersion", 3)
+        assertTrue(runCatching { backups.importJson(legacy.toString()) }.isFailure)
+    }
+
+    @Test fun v3CreationRoundTripLwwAndTombstoneTie() = runBlocking {
+        val poem = Creation(sync = sync, kind = CreationKind.POEM, title = "题", content = "𠮷\n月",
+            cipaiId = "如梦令", rhymeSystem = "CILIN", linkedPoemId = "诗", tagsJson = """["春"]""")
+        assertTrue(repo.saveCreation(poem))
+        val original = backups.exportJson(100)
+        assertEquals(3, JSONObject(original).getInt("schemaVersion"))
+        clearOwner()
+        assertEquals(1, backups.importJson(original).creations.inserted)
+        assertEquals(poem, repo.creation(poem.id))
+        assertEquals(original, backups.exportJson(100))
+        val newer = JSONObject(original)
+        newer.row("creations").put("content", "改").put("updatedAt", 9)
+        val live = newer.toString()
+        assertEquals(1, backups.importJson(live).updated)
+        assertEquals("改", repo.creation(poem.id)?.content)
+        newer.row("creations").put("deletedAt", 9)
+        assertEquals(1, backups.importJson(newer.toString()).updated)
+        assertEquals(1, backups.importJson(live).skipped)
+        assertEquals(1, backups.importJson(original).skipped)
+        assertNull(repo.creation(poem.id))
+        val tombstone = backups.exportJson(100)
+        clearOwner()
+        assertEquals(1, backups.importJson(tombstone).inserted)
+        assertEquals(1, backups.importJson(tombstone).skipped)
+        assertEquals(tombstone, backups.exportJson(100))
+    }
 
     @Test fun deterministicExportAndLwwRestoreAllTypesAndTombstones() = runBlocking {
         seed()

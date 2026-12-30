@@ -18,8 +18,8 @@ abstract class PoetryCoreDatabase : RoomDatabase() {
 }
 
 @Database(
-    entities = [Folder::class, Bookmark::class, Excerpt::class, Note::class, WikiCache::class],
-    version = 2,
+    entities = [Folder::class, Bookmark::class, Excerpt::class, Note::class, WikiCache::class, Creation::class],
+    version = 3,
 )
 abstract class UserDataDatabase : RoomDatabase() {
     internal abstract fun library(): LibraryDao

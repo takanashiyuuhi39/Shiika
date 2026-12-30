@@ -180,6 +180,12 @@ private fun validDatabase(file: File, type: PackType): Boolean = try {
                 db.prepare("""
                     SELECT char_trad, char_simp, radical, strokes, explanation FROM kangxi_entries LIMIT 0
                 """).close()
+                if ("idiom_entries" in tables) db.prepare(IDIOM_SELECT + " LIMIT 0").close()
+                if ("shuowen_entries" in tables) db.prepare(SHUOWEN_SELECT + " LIMIT 0").close()
+                if ("shuowen_variants" in tables) {
+                    if ("shuowen_entries" !in tables) return false
+                    db.prepare(VARIANT_SELECT + " LIMIT 0").close()
+                }
                 true
             }
         }

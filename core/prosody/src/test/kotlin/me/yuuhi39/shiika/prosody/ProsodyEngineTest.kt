@@ -6,6 +6,34 @@ import org.junit.Test
 class ProsodyEngineTest {
     private val engine = ProsodyEngine
 
+    @Test fun rhymeLookupRanksCommonPeersPerReadingAcrossBooks() {
+        val results = engine.lookupRhymes("東")
+        assertEquals(RhymeSystem.entries, results.map { it.system })
+        assertEquals("上平一东", results.first().matches.single().reading.group)
+        for (book in results) {
+            assertFalse(book.isPolyphonic)
+            assertEquals(Tone.PING, book.tone)
+            val peers = book.matches.single().commonCharacters
+            assertTrue("风" in peers)
+            assertFalse("东" in peers)
+            assertEquals(peers.distinct(), peers)
+            for (peer in peers) {
+                assertTrue(engine.lookup(peer, book.system).readings.any {
+                    it.group == book.matches.single().reading.group && it.tone == Tone.PING
+                })
+            }
+        }
+    }
+
+    @Test fun rhymeLookupKeepsBothTonesAndUnknownScalars() {
+        val book = engine.lookupRhymes("長", RhymeSystem.CILIN, 3).single()
+        assertTrue(book.isPolyphonic)
+        assertEquals(Tone.BOTH, book.tone)
+        assertTrue(book.matches.all { it.commonCharacters.size == 3 })
+        assertTrue(engine.lookupRhymes("𠮷").all { it.matches.isEmpty() })
+        assertTrue(runCatching { engine.lookupRhymes("明月") }.isFailure)
+    }
+
     @Test fun ancientEnteringTonesAndModernReadings() {
         val chars = "白黑竹石雪月发国十一"
         for (book in listOf(RhymeSystem.PINGSHUI, RhymeSystem.CILIN)) {

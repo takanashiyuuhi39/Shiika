@@ -20,6 +20,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class OfflinePackManagerTest {
@@ -36,6 +37,47 @@ class OfflinePackManagerTest {
         runBlocking { manager.removePack(poetry) }
         factory.close()
         PackType.entries.forEach { File(context.filesDir, it.fileName).delete() }
+    }
+
+    @Test fun fullDictionaryChecksumAtomicInstallLookupAndFallback() = runBlocking {
+        val file = dictionary.fileName
+        assumeTrue("Run tools/etl/build_full_dict.py for release verification",
+            context.assets.list("")!!.contains(file))
+        val sha = context.assets.open("$file.sha256").bufferedReader().use { it.readLine().substringBefore(' ') }
+        assertEquals(64, sha.length)
+        val repo = LocalReferenceLookupRepository(factory)
+        val result = context.assets.open(file).use { manager.importPack(dictionary, it, sha) }
+        assertEquals(sha, (result as PackOperationResult.Installed).sha256)
+        val installed = File(context.filesDir, file)
+        val digest = MessageDigest.getInstance("SHA-256")
+        installed.inputStream().use { stream ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val count = stream.read(buffer)
+                if (count == -1) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        assertEquals(sha, digest.digest().joinToString("") { "%02x".format(it) })
+        assertEquals(PackOperationResult.HashMismatch, context.assets.open("databases/dict_seed.db").use {
+            manager.importPack(dictionary, it, sha)
+        })
+        val idiom = repo.lookup("一毛不拔").dictionary.idiomEntries.single()
+        assertTrue(idiom.source!!.contains("孟子"))
+        assertTrue(idiom.sourceText!!.isNotBlank())
+        assertTrue(idiom.examples!!.isNotBlank())
+        assertTrue(idiom.definition.isNotBlank())
+        assertTrue(idiom.pinyin!!.isNotBlank())
+        val wind = repo.lookup("风").dictionary
+        assertEquals(DictionaryStatus.INSTALLED_FULL, wind.status)
+        assertTrue(wind.moedictEntries.isNotEmpty())
+        assertTrue(wind.kangxiEntries.any { it.charTrad == "風" })
+        assertEquals("風", wind.shuowenEntries.single().radical)
+        assertTrue(wind.shuowenEntries.single().explanation.isNotBlank())
+        val parent = repo.lookup("弌").dictionary.shuowenEntries.single { it.charTrad == "一" }
+        assertTrue(parent.variants.any { it.charTrad == "弌" && it.explanation.isNotBlank() })
+        assertTrue(manager.removePack(dictionary))
+        assertEquals(DictionaryStatus.INSTALLED_SEED, repo.lookup("风").dictionary.status)
     }
 
     private suspend fun install(sql: String, type: PackType = poetry): PackOperationResult {

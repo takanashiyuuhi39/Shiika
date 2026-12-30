@@ -1,6 +1,6 @@
 # 拾叶 / Shiika 第三方内容与授权登记
 
-语料登记与 tools/etl/overrides/source_packs.json 对应。本记录覆盖 v1.0 内置资源和发布依赖。后续扩展包须单独核对来源与许可。作者逝年筛选只用于初筛。
+诗词语料登记与 `tools/etl/overrides/source_packs.json` 对应，辞典登记与 `tools/etl/source_packs.json` 对应。本记录覆盖 v1.0 内置资源、发布依赖与 v1.1 离线辞典。后续扩展包须单独核对来源与许可。作者逝年筛选只用于初筛。
 
 ## 已使用的组件
 
@@ -9,7 +9,7 @@
 | [OpenCC Python](https://github.com/yichen0831/opencc-python) | opencc-python-reimplemented 0.1.7 | ETL 简繁转换，APK 内含该包的 TSCharacters.txt | [随包 Apache 2.0 文本](core/data/src/main/resources/shiika/OPENCC-LICENSE.txt) |
 | [OpenCC](https://github.com/BYVoid/OpenCC) | BYVoid 和贡献者，字表随上列版本取得 | 离线检索按每字首选映射归一，字表内容未改动 | [上游许可及说明](https://github.com/BYVoid/OpenCC/blob/master/LICENSE) |
 | [霞鹜文楷 (LXGW WenKai)](https://github.com/lxgw/LxgwWenKai) | `v1.530` | 内置唯一字体文件 `app/src/main/assets/fonts/LXGWWenKai-Regular.ttf`，由 Compose 与 WebView（`WebViewAssetLoader`）共享使用，未修改字形 | [随包 OFL 1.1](app/src/main/assets/licenses/LXGW-WENKAI-OFL.txt)，含 LXGW、Klee 作者署名、保留字体名和[上游附加许可](https://github.com/lxgw/LxgwWenKai/blob/v1.530/OFL.txt) |
-| 种子辞典 | [构建脚本](tools/etl/build_seed_dict.py) | 35 个词头、23 条《康熙字典》节选 | 详见下方辞典来源及库内 `dict_meta` |
+| 种子辞典 | [构建脚本](tools/etl/build_seed_dict.py) | 320 个词头、130 条《康熙字典》节选 | 详见下方辞典来源及库内 `dict_meta` |
 
 ## v1.0 随包许可核对（2026-12-30）
 
@@ -25,9 +25,20 @@
 
 字体许可按 [v1.530 固定提交](https://github.com/lxgw/LxgwWenKai/blob/4becfb4d5cf0c92cfdb60a6e9b504bda43315325/OFL.txt) 核对，保留完整五项条件，仅清理行尾空格。字体文件保持原样。
 
-### 种子辞典
+### 离线辞典
 
-`assets/databases/dict_seed.db` 按词头选录教育部《重編國語辭典修訂本》的单条义项，经[萌典](https://www.moedict.tw/about.html)取得，移除网页格式，依[署名－禁止改作 3.0 台湾](https://creativecommons.org/licenses/by-nd/3.0/tw/)登记。“天階”为拾叶自撰补释。单字层取自[《康熙字典》公版原文整理本](https://github.com/7468696e6b/kangxiDictText/blob/master/kangxizidian-v3f.txt)。来源及许可链接随库保存。
+`assets/databases/dict_seed.db` 原有 35 个词头中，34 个选录自教育部《重編國語辭典修訂本》的单条义项，经[萌典](https://www.moedict.tw/about.html)取得，移除网页格式，依[署名－禁止改作 3.0 台湾](https://creativecommons.org/licenses/by-nd/3.0/tw/)登记。“天階”为拾叶自撰补释。单字层取自[《康熙字典》公版原文整理本](https://github.com/7468696e6b/kangxiDictText/blob/master/kangxizidian-v3f.txt)。来源及许可链接随库保存。
+
+扩充的种子词条及可选的 `dict_static.db` 使用下列电子底本。仅全量包含成语和说文。两部教育部辞典由中華民國教育部（Ministry of Education, R.O.C.）发行，原著者为教育部國語推行委員會，國家教育研究院维护。[《重編國語辭典修訂本》](https://dict.revised.moe.edu.tw/) 与 [《成語典》](https://dict.idioms.moe.edu.tw/) 采用 [CC BY-ND 3.0 TW（姓名標示－禁止改作）](https://creativecommons.org/licenses/by-nd/3.0/tw/)，转载须署名，禁止改作。使用 Kisaragi Hiu（如月飛羽）转换的 20260929 数据（格式转换与编辑 CC0），只作选录、格式转换和查询索引，简体检索键独立存放，释义、典源、例句不改写。
+
+《康熙字典》原文为公版，采用 [Simon Wiles](https://simonwiles.net/projects/kangxi-zidian/) 底本经 7468696e6b 转为 v3f 的文本，私用区换行符转为换行。[MIT 许可](https://github.com/7468696e6b/kangxiDictText/blob/master/LICENSE)及版权声明随库保存。《說文解字》原文为公版，取自 shuowenjiezi/shuowen，提取字头、部首、原文及重文，不含现代注释和字形。全量包内附该整理本的 [Apache-2.0 许可](https://github.com/shuowenjiezi/shuowen/blob/master/LICENSE)。
+
+| 名称及版本 | 类别 | 作者或权利人 | 原始链接及获取日期 | 授权或公版依据 | 改动与分发范围 | 署名、许可及 NOTICE 路径 | 核验状态 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="moe-revised"></a>`moe-revised` 重編國語辭典修訂本 eb82bd5c8666d30966eb62ef23fba3b39c3e03c5 | 辞典 | 中華民國教育部（Ministry of Education, R.O.C.） | [电子底本](https://github.com/kemdict/kemdict-data-ministry-of-education) 2026-12-30 | CC BY-ND 3.0 TW | 全量与种子选录，保留释义 | 本页与库内 `dict_meta` | 固定提交与 SHA-256 |
+| <a id="moe-idioms"></a>`moe-idioms` 成語典 eb82bd5c8666d30966eb62ef23fba3b39c3e03c5 | 辞典 | 中華民國教育部（Ministry of Education, R.O.C.） | [电子底本](https://github.com/kemdict/kemdict-data-ministry-of-education) 2026-12-30 | CC BY-ND 3.0 TW | 全量，保留释义、典源与例句 | 本页与库内 `dict_meta` | 固定提交与 SHA-256 |
+| <a id="kangxi"></a>`kangxi` 康熙字典 b6d94ad625a8a332a44a3b4d5133d08e18c95ff4 | 辞典 | 清·张玉书、陈廷敬等 | [电子底本](https://github.com/7468696e6b/kangxiDictText) 2026-12-30 | Public Domain | 全量与种子选录，电子整理本 MIT | 本页与库内 `dict_meta` | 固定提交与 SHA-256 |
+| <a id="shuowen"></a>`shuowen` 說文解字 6553a350763ce4feca2c5d1cc2cad7e594dc2975 | 辞典 | 东汉·许慎 | [电子底本](https://github.com/shuowenjiezi/shuowen) 2026-12-30 | Public Domain | 全量字头、部首、原文及重文，电子整理本 Apache-2.0 | 本页与库内 `dict_meta` | 固定提交与 SHA-256 |
 
 ### Gradle 发布依赖
 

@@ -11,6 +11,8 @@ from unittest.mock import patch
 
 from build_core_db import build
 from compliance import registered_packs
+from build_full_dict import EXPECTED, REGISTRY, idioms, revised
+from build_seed_dict import OUTPUT as SEED
 
 
 def poem(key, **fields):
@@ -38,6 +40,43 @@ class ComplianceTest(unittest.TestCase):
 
     def summary(self):
         return (self.root / "compliance_audit_summary.md").read_text("utf-8")
+
+    def test_dictionary_registration_and_license_binding(self):
+        packs = registered_packs(REGISTRY)
+        self.assertEqual(EXPECTED.keys(), packs.keys())
+        for key, pack in packs.items():
+            self.assertEqual("CC BY-ND 3.0 TW" if key.startswith("moe-") else "Public Domain",
+                             pack["license"])
+            self.assertRegex(pack["sha256"], r"^[a-f0-9]{64}$")
+            self.assertIn(pack["commit"], pack["download"])
+        (self.root / "THIRD_PARTY_LICENSES.md").write_text("moe-revised", "utf-8")
+        with patch("compliance.ROOT", self.root):
+            self.assertEqual({}, registered_packs(REGISTRY))
+
+    def test_dictionary_text_preserved_verbatim(self):
+        # Format sentinels, not corpus data. Newlines, punctuation and spaces are significant.
+        path = self.root / "fixture.json"
+        fields = ("definition", "source_source", "source_content", "用法例句", "source_comment",
+                  "source_reference", "典故說明", "書證")
+        row = {key: f"  {key}．\n *1*風　" for key in fields}
+        row.update(title="風", id="01", het_sort="1", pinyin="", bopomofo="")
+        path.write_text(json.dumps([row]), "utf-8")
+        word, = revised(path)
+        self.assertEqual(("風", "风"), word[1:3])
+        self.assertEqual([row["definition"]], json.loads(word[-1]))
+        idiom, = idioms(path)
+        self.assertEqual(tuple(row[key] for key in fields), idiom[4:])
+
+    def test_seed_size_counts_and_licenses(self):
+        self.assertLess(SEED.stat().st_size - 40960, 500000)
+        with closing(sqlite3.connect(SEED.as_uri() + "?mode=ro", uri=True)) as db:
+            meta = dict(db.execute("SELECT key,value FROM dict_meta"))
+            self.assertIn("CC BY-ND 3.0 TW", meta["license"])
+            self.assertIn("7468696e6b", meta["kangxi_license"])
+            words, = db.execute("SELECT count(DISTINCT headword_trad) FROM moedict_entries").fetchone()
+            chars, = db.execute("SELECT count(*) FROM kangxi_entries").fetchone()
+            self.assertEqual((320, 130), (words, chars))
+            self.assertEqual((str(words), str(chars)), (meta["entry_count"], meta["kangxi_count"]))
 
     def test_strip_and_audit_unknown_fragments_even_for_opt_in(self):
         row = poem("text", notes="注", translation="译", appreciation="赏析",

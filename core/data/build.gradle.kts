@@ -13,6 +13,9 @@ android {
     }
     // Exercise the exact packaged database without adding a second copy to the repository.
     sourceSets["androidTest"].assets.srcDir(rootProject.file("app/src/main/assets"))
+    sourceSets["androidTest"].assets.srcDir("schemas")
+    // Local release verification only. Never bundle the optional pack in the app.
+    sourceSets["androidTest"].assets.srcDir(rootProject.file("tools/etl/dist"))
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

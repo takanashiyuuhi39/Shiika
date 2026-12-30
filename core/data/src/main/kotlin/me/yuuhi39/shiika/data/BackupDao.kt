@@ -11,6 +11,7 @@ internal data class BackupRows(
     val bookmarks: List<Bookmark>,
     val excerpts: List<Excerpt>,
     val notes: List<Note>,
+    val creations: List<Creation>,
 )
 
 data class MergeCounts(val inserted: Int, val updated: Int, val skipped: Int)
@@ -21,10 +22,11 @@ data class BackupImportStats(
     val excerpts: MergeCounts,
     val notes: MergeCounts,
     val cascadedBookmarks: Int,
+    val creations: MergeCounts,
 ) {
-    val inserted get() = folders.inserted + bookmarks.inserted + excerpts.inserted + notes.inserted
-    val updated get() = folders.updated + bookmarks.updated + excerpts.updated + notes.updated
-    val skipped get() = folders.skipped + bookmarks.skipped + excerpts.skipped + notes.skipped
+    val inserted get() = folders.inserted + bookmarks.inserted + excerpts.inserted + notes.inserted + creations.inserted
+    val updated get() = folders.updated + bookmarks.updated + excerpts.updated + notes.updated + creations.updated
+    val skipped get() = folders.skipped + bookmarks.skipped + excerpts.skipped + notes.skipped + creations.skipped
 }
 
 @Dao
@@ -47,10 +49,15 @@ internal abstract class BackupDao {
     @Query("SELECT * FROM notes WHERE owner_user_id = :owner ORDER BY id")
     protected abstract suspend fun notes(owner: String): List<Note>
 
+    @Query("SELECT * FROM creations WHERE owner_user_id = :owner ORDER BY id")
+    protected abstract suspend fun creations(owner: String): List<Creation>
+
     @Transaction
     open suspend fun snapshot(owner: String) =
-        BackupRows(folders(owner), bookmarks(owner), excerpts(owner), notes(owner))
+        BackupRows(folders(owner), bookmarks(owner), excerpts(owner), notes(owner), creations(owner))
 
+    @Insert protected abstract suspend fun insert(row: Creation)
+    @Update protected abstract suspend fun update(row: Creation)
     @Insert protected abstract suspend fun insert(row: Folder)
     @Insert protected abstract suspend fun insert(row: Bookmark)
     @Insert protected abstract suspend fun insert(row: Excerpt)
@@ -92,7 +99,9 @@ internal abstract class BackupDao {
         require(!hasTypeConflict(owner)) { "Incompatible bookmark type" }
         val excerpts = mergeRows(local.excerpts, incoming.excerpts, Excerpt::id, Excerpt::sync, ::insert, ::update)
         val notes = mergeRows(local.notes, incoming.notes, Note::id, Note::sync, ::insert, ::update)
-        return BackupImportStats(folders, bookmarks, excerpts, notes, cascaded)
+        val creations = mergeRows(local.creations, incoming.creations,
+            Creation::id, Creation::sync, ::insert, ::update)
+        return BackupImportStats(folders, bookmarks, excerpts, notes, cascaded, creations)
     }
 
     // Updates are restricted to IDs in the owner's snapshot. A foreign primary
@@ -109,7 +118,10 @@ internal abstract class BackupDao {
             if (current == null) {
                 insert(row)
                 inserted++
-            } else if (sync(row).updatedAt > sync(current).updatedAt) {
+            } else if (sync(row).updatedAt > sync(current).updatedAt ||
+                (sync(row).updatedAt == sync(current).updatedAt &&
+                    sync(row).deletedAt != null && sync(current).deletedAt == null)
+            ) {
                 update(row)
                 updated++
             }

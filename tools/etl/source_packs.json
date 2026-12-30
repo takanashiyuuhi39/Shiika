@@ -1,0 +1,46 @@
+[
+  {
+    "pack_id": "moe-revised",
+    "name": "重編國語辭典修訂本",
+    "license": "CC BY-ND 3.0 TW",
+    "license_doc_anchor": "moe-revised",
+    "repo_or_url": "https://github.com/kemdict/kemdict-data-ministry-of-education",
+    "commit": "eb82bd5c8666d30966eb62ef23fba3b39c3e03c5",
+    "download": "https://raw.githubusercontent.com/kemdict/kemdict-data-ministry-of-education/eb82bd5c8666d30966eb62ef23fba3b39c3e03c5/dict_revised.json",
+    "sha256": "f906a76bff967758667cb0e45330ee0619821f8ffd756f0b446d569a2a4665e1",
+    "allow_public_domain_notes": false
+  },
+  {
+    "pack_id": "moe-idioms",
+    "name": "成語典",
+    "license": "CC BY-ND 3.0 TW",
+    "license_doc_anchor": "moe-idioms",
+    "repo_or_url": "https://github.com/kemdict/kemdict-data-ministry-of-education",
+    "commit": "eb82bd5c8666d30966eb62ef23fba3b39c3e03c5",
+    "download": "https://raw.githubusercontent.com/kemdict/kemdict-data-ministry-of-education/eb82bd5c8666d30966eb62ef23fba3b39c3e03c5/dict_idioms.json",
+    "sha256": "521dfa56f3b05adf3ffbf705c0e382012b6a30a2949e54a0265d0b28c7782b2d",
+    "allow_public_domain_notes": false
+  },
+  {
+    "pack_id": "kangxi",
+    "name": "康熙字典",
+    "license": "Public Domain",
+    "license_doc_anchor": "kangxi",
+    "repo_or_url": "https://github.com/7468696e6b/kangxiDictText",
+    "commit": "b6d94ad625a8a332a44a3b4d5133d08e18c95ff4",
+    "download": "https://raw.githubusercontent.com/7468696e6b/kangxiDictText/b6d94ad625a8a332a44a3b4d5133d08e18c95ff4/kangxizidian-v3f.txt",
+    "sha256": "c8758d3cf693315a4ed2d0d2b49b9a77fce1c8fd7562fd5b8b36b07abecae8a7",
+    "allow_public_domain_notes": false
+  },
+  {
+    "pack_id": "shuowen",
+    "name": "說文解字",
+    "license": "Public Domain",
+    "license_doc_anchor": "shuowen",
+    "repo_or_url": "https://github.com/shuowenjiezi/shuowen",
+    "commit": "6553a350763ce4feca2c5d1cc2cad7e594dc2975",
+    "download": "https://codeload.github.com/shuowenjiezi/shuowen/zip/6553a350763ce4feca2c5d1cc2cad7e594dc2975",
+    "sha256": "737ecb6f1a7de474bc0b8ff4cd95b9064441090d6360f6ad9632881edb63426d",
+    "allow_public_domain_notes": false
+  }
+]

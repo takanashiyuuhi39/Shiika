@@ -208,6 +208,24 @@ internal abstract class PoemDao {
 
     @Transaction
     @Query("""
+        SELECT a.*, (SELECT count(*) FROM poems p WHERE p.author_id = a.id) AS poemCount
+        FROM authors a WHERE a.name_simp = :term OR a.name_trad = :term OR a.courtesy_name = :term
+            OR a.id IN (SELECT author_id FROM author_aliases WHERE alias_simp = :term OR alias_trad = :term)
+        ORDER BY a.name_simp, a.id
+    """)
+    abstract suspend fun matchingAuthors(term: String): List<AuthorDetail>
+
+    @Transaction
+    @Query("""
+        SELECT c.*, (SELECT count(*) FROM cipai_patterns p WHERE p.cipai_id = c.id) AS variantCount
+        FROM cipai_info c WHERE c.canonical_name_simp = :term OR c.canonical_name_trad = :term
+            OR c.id IN (SELECT cipai_id FROM cipai_aliases WHERE alias_simp = :term OR alias_trad = :term)
+        ORDER BY c.canonical_name_simp, c.id
+    """)
+    abstract suspend fun matchingCipai(term: String): List<CipaiMatch>
+
+    @Transaction
+    @Query("""
         SELECT c.*, (SELECT count(*) FROM poems p WHERE p.cipai_id = c.id) AS poemCount
         FROM cipai_info c WHERE c.id = :id
     """)

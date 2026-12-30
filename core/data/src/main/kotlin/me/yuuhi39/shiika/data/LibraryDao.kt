@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 private const val VISIBLE_BOOKMARKS = """
@@ -21,6 +22,40 @@ private const val DELETE_BOOKMARKS = """
 
 @Dao
 internal abstract class LibraryDao {
+    @Query("""
+        SELECT * FROM creations WHERE owner_user_id = :owner AND deleted_at IS NULL
+        AND (:kind IS NULL OR kind = :kind) ORDER BY updated_at DESC, id
+    """)
+    abstract fun observeCreations(owner: String, kind: CreationKind?): Flow<List<Creation>>
+
+    @Query("SELECT * FROM creations WHERE id = :id AND owner_user_id = :owner AND deleted_at IS NULL")
+    abstract suspend fun creation(id: String, owner: String): Creation?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun insertCreation(item: Creation): Long
+
+    @Update
+    protected abstract suspend fun updateCreation(item: Creation)
+
+    @Transaction
+    open suspend fun saveCreation(item: Creation): Boolean {
+        if (insertCreation(item) != -1L) return true
+        // A collision with a tombstone or another owner must never replace that row.
+        val old = creation(item.id, item.sync.ownerUserId)?.sync ?: return false
+        updateCreation(item.copy(sync = old.copy(
+            updatedAt = maxOf(System.currentTimeMillis(), old.updatedAt + 1),
+            syncStatus = if (old.syncStatus == SyncStatus.SYNCED) SyncStatus.DIRTY else old.syncStatus,
+        )))
+        return true
+    }
+
+    @Query("""
+        UPDATE creations SET deleted_at = max(:now, updated_at + 1), updated_at = max(:now, updated_at + 1),
+        sync_status = CASE WHEN sync_status = 'SYNCED' THEN 'DIRTY' ELSE sync_status END
+        WHERE id = :id AND owner_user_id = :owner AND deleted_at IS NULL
+    """)
+    abstract suspend fun deleteCreation(id: String, owner: String, now: Long): Int
+
     @Insert
     abstract suspend fun insert(item: Folder)
 

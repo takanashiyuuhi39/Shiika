@@ -1,5 +1,6 @@
 """Validate the packaged curated database, including all legacy fixtures and a pinned rebuild."""
 import argparse
+from collections import Counter
 import csv
 import io
 import json
@@ -95,13 +96,18 @@ def verify_prosody(db):
             yield from csv.reader(stream, delimiter="\t")
 
     fold = {v: key for key, variants in table("variants") for v in variants}
+    frequency = Counter()
     pairs, regulated = set(), set()
     for genre, simp, trad in db.execute("SELECT subgenre,content_simp,content_trad FROM poems"):
         check(len(simp) == len(trad), "parallel body lengths")
+        frequency.update(c for c in simp if "\u4e00" <= c <= "\u9fff")
         pairs.update((a, b) for a, b in zip(simp, trad) if a != b)
         if genre in ("WUJUE", "QIJUE", "WULV", "QILV"):
             regulated.update(fold.get(c, c) for c in simp if c.isalpha())
-    for name in ("pingshui", "cilin", "zhonghua"):
+    common = sorted((c for c in frequency if frequency[c] >= 2), key=lambda c: (-frequency[c], c))
+    check("".join(common) == (directory / "common.txt").read_text("utf-8").strip(), "rhyme frequency order")
+    for name, expected in (("pingshui", 106), ("cilin", 19), ("zhonghua", 14)):
+        check(len({group for group, _, _ in table(name)}) == expected, name)
         readings = {}
         for group, tone, chars in table(name):
             for char in chars:

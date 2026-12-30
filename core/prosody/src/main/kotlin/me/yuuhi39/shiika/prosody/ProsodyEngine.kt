@@ -2,6 +2,13 @@ package me.yuuhi39.shiika.prosody
 
 /** Pure JVM entry point. Form and dynasty keys follow the static library, with no dependency on Room. */
 object ProsodyEngine {
+    /** One result per requested book. Same-group examples also match the reading's 平仄. */
+    fun lookupRhymes(char: String, system: RhymeSystem? = null, limit: Int = 24): List<RhymeLookup> {
+        require(char.codePointCount(0, char.length) == 1 && limit >= 0)
+        val systems = if (system == null) RhymeSystem.entries else listOf(system)
+        return systems.map { RhymeBook.rhymes(char, it, limit) }
+    }
+
     fun recommendedEnabled(
         subgenre: String?,
         dynastyId: String? = null,

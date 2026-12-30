@@ -12,6 +12,7 @@ const val LOCAL_GUEST = "local_guest"
 
 enum class FolderType { POEM, AUTHOR, MIXED }
 enum class BookmarkType { POEM, AUTHOR }
+enum class CreationKind { POEM, ESSAY }
 enum class NoteType { WHOLE, ANNOTATION }
 enum class WikiSource { WIKIPEDIA, WIKISOURCE }
 enum class SyncStatus { LOCAL_ONLY, DIRTY, SYNCED }
@@ -93,6 +94,22 @@ data class Note(
     @ColumnInfo(name = "note_type") val noteType: NoteType,
     @Embedded val anchor: TextAnchor? = null,
     val body: String,
+)
+
+@Entity(
+    tableName = "creations",
+    indices = [Index("owner_user_id", "deleted_at", "updated_at"), Index("linked_poem_id")],
+)
+data class Creation(
+    @PrimaryKey val id: String = uuidV7(),
+    @Embedded val sync: SyncMetadata = SyncMetadata(),
+    val kind: CreationKind,
+    val title: String,
+    val content: String,
+    @ColumnInfo(name = "cipai_id") val cipaiId: String? = null,
+    @ColumnInfo(name = "rhyme_system") val rhymeSystem: String? = null,
+    @ColumnInfo(name = "linked_poem_id") val linkedPoemId: String? = null,
+    @ColumnInfo(name = "tags_json") val tagsJson: String = "[]",
 )
 
 @Entity(tableName = "wiki_cache")

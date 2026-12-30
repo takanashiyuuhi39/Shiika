@@ -14,6 +14,20 @@ data class Reading(val group: String, val sound: String) {
     }
 }
 
+data class RhymeMatch(
+    val reading: Reading,
+    val commonCharacters: List<String>,
+)
+
+data class RhymeLookup(
+    val system: RhymeSystem,
+    val char: String,
+    val tone: Tone,
+    val matches: List<RhymeMatch>,
+) {
+    val isPolyphonic get() = matches.size > 1
+}
+
 /** One Unicode scalar. Offsets refer to the original input, including punctuation and line breaks. */
 data class CharProsody(
     val char: String,
@@ -70,6 +84,36 @@ internal object RhymeBook {
     }
 
     private val books = RhymeSystem.entries.associateWith { lazy { load(it) } }
+
+    // Frequency order from poetry_core.db (content_simp, >=2 occurrences, ties by code point).
+    private val common by lazy {
+        checkNotNull(javaClass.getResourceAsStream("/prosody/common.txt"))
+            .bufferedReader().use { it.readText().trim().codePoints().toArray() }
+    }
+
+    private val peers = RhymeSystem.entries.associateWith { system ->
+        lazy {
+            val byGroup = mutableMapOf<Pair<String, Tone>, MutableSet<Int>>()
+            val book = books.getValue(system).value
+            for (cp in common) {
+                for (reading in book[variants[cp] ?: cp].orEmpty()) {
+                    byGroup.getOrPut(reading.group to reading.tone) { linkedSetOf() }.add(cp)
+                }
+            }
+            byGroup
+        }
+    }
+
+    fun rhymes(char: String, system: RhymeSystem, limit: Int): RhymeLookup {
+        val cp = char.codePointAt(0)
+        val entry = lookup(cp, 0, system)
+        return RhymeLookup(system, char, entry.tone, entry.readings.distinct().map { reading ->
+            val candidates = peers.getValue(system).value[reading.group to reading.tone].orEmpty()
+            val others = candidates.asSequence().filter { (variants[it] ?: it) != (variants[cp] ?: cp) }
+                .take(limit).map { String(Character.toChars(it)) }.toList()
+            RhymeMatch(reading, others)
+        })
+    }
 
     fun lookup(cp: Int, offset: Int, system: RhymeSystem): CharProsody {
         val readings = books.getValue(system).value[variants[cp] ?: cp].orEmpty()

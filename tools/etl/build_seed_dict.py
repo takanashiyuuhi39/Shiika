@@ -1,10 +1,14 @@
 """Build the offline Shiika dictionary from a fixed selection of poetry senses."""
 
+import hashlib
+from collections import Counter
 import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+from compliance import registered_packs
 
 OUTPUT = Path(__file__).resolve().parents[2] / "app/src/main/assets/databases/dict_seed.db"
 
@@ -91,6 +95,56 @@ CREATE TABLE dict_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 
+def expand(db, meta):
+    """Select frequent, attested headwords from the shipped poetry corpus."""
+    full = Path(__file__).with_name("dist") / "dict_static.db"
+    if not full.is_file():
+        raise FileNotFoundError("Run build_full_dict.py first")
+    expected = full.with_suffix(".db.sha256").read_text("ascii").split()[0]
+    with full.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+            raise ValueError("Full dictionary checksum mismatch")
+    with closing(sqlite3.connect(OUTPUT.with_name("poetry_core.db").as_uri() + "?mode=ro", uri=True)) as poems:
+        counts = Counter()
+        for body, in poems.execute("SELECT content_trad FROM poems"):
+            for width in (1, 2):
+                counts.update(body[i:i+width] for i in range(len(body) - width + 1))
+    seen = {row[1] for row in ENTRIES}
+    singles = len(KANGXI)
+    with closing(sqlite3.connect(full.as_uri() + "?mode=ro", uri=True)) as source:
+        source_meta = dict(source.execute("SELECT key,value FROM dict_meta"))
+        packs = registered_packs(Path(__file__).with_name("source_packs.json"))
+        if not packs or json.loads(source_meta["sources"]) != packs:
+            raise ValueError("Full dictionary sources differ from R7 registry")
+        meta["sources"] = json.dumps({k: packs[k] for k in ("moe-revised", "kangxi")},
+                                     ensure_ascii=False, sort_keys=True)
+        meta["kangxi_license"] = source_meta["kangxi_license"]
+        for width, target in [(1, 130), (2, 320)]:
+            for title in sorted(counts, key=lambda t: (-counts[t], t)):
+                if (singles if width == 1 else len(seen)) == target:
+                    break
+                if len(title) != width or counts[title] < 2:
+                    continue
+                row = source.execute("""
+                    SELECT * FROM moedict_entries WHERE headword_trad=? AND pinyin != ''
+                    ORDER BY id LIMIT 1
+                """, (title,)).fetchone()
+                if not row or row[2] in seen:
+                    continue
+                if width == 1:
+                    character = source.execute("SELECT * FROM kangxi_entries WHERE char_trad=?",
+                                               (title,)).fetchone()
+                    if not character:
+                        continue
+                    db.execute("INSERT INTO kangxi_entries VALUES (?, ?, ?, ?, ?)", character)
+                    singles += 1
+                db.execute("INSERT INTO moedict_entries VALUES (?, ?, ?, ?, ?, ?)", row)
+                seen.add(row[2])
+    if (len(seen), singles) != (320, 130):
+        raise ValueError("Insufficient verified seed entries")
+    meta.update(entry_count=str(len(seen)), kangxi_count=str(singles))
+
+
 def build():
     singles = {trad: simp for trad, simp, *_ in ENTRIES if len(trad) == 1}
     if singles.keys() != KANGXI.keys():
@@ -98,10 +152,8 @@ def build():
     meta = {
         "schema_version": "1",
         "pack_type": "seed",
-        "entry_count": str(len(ENTRIES)),  # Count headwords, not duplicated layers.
-        "kangxi_count": str(len(KANGXI)),
         "license": (
-            "moedict: 教育部《重編國語辭典修訂本》經萌典，CC BY-ND 3.0 TW "
+            "中華民國教育部（Ministry of Education, R.O.C.）《重編國語辭典修訂本》https://dict.revised.moe.edu.tw/ 經萌典及 Kisaragi Hiu 轉檔，CC BY-ND 3.0 TW "
             "https://creativecommons.org/licenses/by-nd/3.0/tw/ ，"
             "《康熙字典》原文節選（公版），shiika: 天階為拾葉補釋。"
         ),
@@ -122,9 +174,12 @@ def build():
                 )
             db.executemany("INSERT INTO kangxi_entries VALUES (?, ?, ?, ?, ?)",
                            [(char, singles[char], *row) for char, row in KANGXI.items()])
+            expand(db, meta)
             db.executemany("INSERT INTO dict_meta VALUES (?, ?)", meta.items())
+        if temp.stat().st_size >= 40960 + 500_000:
+            raise ValueError("Seed exceeds size budget")
         temp.replace(OUTPUT)
-    print(f"{len(ENTRIES)} headwords, {len(KANGXI)} Kangxi entries, {OUTPUT.stat().st_size} bytes")
+    print(f"{meta['entry_count']} headwords, {meta['kangxi_count']} Kangxi entries, {OUTPUT.stat().st_size} bytes")
 
 
 if __name__ == "__main__":

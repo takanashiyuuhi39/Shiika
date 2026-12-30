@@ -12,7 +12,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-private const val SCHEMA_VERSION = 2
+private const val SCHEMA_VERSION = 3
 
 class UserBackupManager(
     private val databases: DatabaseFactory,
@@ -42,6 +42,14 @@ class UserBackupManager(
             .put("notes", JSONArray(rows.notes.map {
                 record(it.id, it.sync).put("poemId", it.poemId).put("noteType", it.noteType.name)
                     .put("anchor", it.anchor?.json() ?: JSONObject.NULL).put("body", it.body)
+            }))
+            .put("creations", JSONArray(rows.creations.map {
+                record(it.id, it.sync).put("kind", it.kind.name)
+                    .put("title", it.title).put("content", it.content)
+                    .put("cipaiId", it.cipaiId ?: JSONObject.NULL)
+                    .put("rhymeSystem", it.rhymeSystem ?: JSONObject.NULL)
+                    .put("linkedPoemId", it.linkedPoemId ?: JSONObject.NULL)
+                    .put("tagsJson", it.tagsJson)
             })).toString()
     }
 
@@ -124,7 +132,8 @@ private fun parseBackup(reader: Reader, owner: String): BackupRows {
         require(value is JSONObject && it.peek() == JsonToken.END_DOCUMENT)
         value
     }
-    require(root.integer("schemaVersion") == SCHEMA_VERSION && root.id("ownerUserId") == owner)
+    val version = root.integer("schemaVersion")
+    require(version in 2..SCHEMA_VERSION && root.id("ownerUserId") == owner)
     root.time("exportedAt")
 
     fun <T> rows(key: String, decode: JSONObject.(String, SyncMetadata) -> T): List<T> {
@@ -162,5 +171,12 @@ private fun parseBackup(reader: Reader, owner: String): BackupRows {
         require((type == NoteType.ANNOTATION) == (anchor != null))
         Note(id, sync, id("poemId"), type, anchor, field("body"))
     }
-    return BackupRows(folders, bookmarks, excerpts, notes)
+    fun JSONObject.optional(key: String): String? =
+        if (get(key) === JSONObject.NULL) null else field<String>(key)
+
+    val creations = if (version == 2) emptyList() else rows("creations") { id, sync ->
+        Creation(id, sync, CreationKind.valueOf(field("kind")), field("title"), field("content"),
+            optional("cipaiId"), optional("rhymeSystem"), optional("linkedPoemId"), field("tagsJson"))
+    }
+    return BackupRows(folders, bookmarks, excerpts, notes, creations)
 }

@@ -9,8 +9,8 @@ MAX_DEATH_YEAR = 1955
 FIELDS = ("notes", "translation", "appreciation")
 
 
-def registered_packs():
-    packs = json.loads((OVERRIDES / "source_packs.json").read_text("utf-8"))
+def registered_packs(registry=OVERRIDES / "source_packs.json"):
+    packs = json.loads(registry.read_text("utf-8"))
     license_file = ROOT / "THIRD_PARTY_LICENSES.md"
     if not license_file.is_file():
         return {}

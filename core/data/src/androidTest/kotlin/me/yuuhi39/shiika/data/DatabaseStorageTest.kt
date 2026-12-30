@@ -10,11 +10,56 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
 class DatabaseStorageTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test fun userMigrationFromExportedV2RetainsRecordsAndAddsCreations() = runBlocking {
+        val name = "migration-2-3.db"
+        val schema = context.assets.open("me.yuuhi39.shiika.data.UserDataDatabase/2.json")
+            .bufferedReader().use { JSONObject(it.readText()).getJSONObject("database") }
+        context.deleteDatabase(name)
+        try {
+            context.openOrCreateDatabase(name, 0, null).use { old ->
+                val entities = schema.getJSONArray("entities")
+                for (i in 0 until entities.length()) {
+                    val entity = entities.getJSONObject(i)
+                    fun create(obj: JSONObject) {
+                        old.execSQL(obj.getString("createSql").replace("\${TABLE_NAME}", entity.getString("tableName")))
+                    }
+                    create(entity)
+                    val indices = entity.optJSONArray("indices") ?: continue
+                    for (j in 0 until indices.length()) create(indices.getJSONObject(j))
+                }
+                val setup = schema.getJSONArray("setupQueries")
+                for (i in 0 until setup.length()) old.execSQL(setup.getString(i))
+                old.execSQL("INSERT INTO folders(id,name,target_type,sort_order,created_at,updated_at) " +
+                    "VALUES('f','旧藏','POEM',0,1,2)")
+                old.execSQL("INSERT INTO bookmarks(id,folder_id,target_type,target_id,created_at,updated_at) " +
+                    "VALUES('b','f','POEM','诗',1,2)")
+                old.version = 2
+            }
+            DatabaseFactory(context).use { factory ->
+                val migrated = factory.openUserDatabase(name)
+                try {
+                    val dao = migrated.library()
+                    assertEquals("旧藏", dao.folder("f", LOCAL_GUEST)?.name)
+                    assertEquals("诗", dao.bookmark("b", LOCAL_GUEST)?.targetId)
+                    val essay = Creation(kind = CreationKind.ESSAY, title = "新", content = "正文")
+                    assertTrue(dao.saveCreation(essay))
+                    assertEquals(essay, dao.creation(essay.id, LOCAL_GUEST))
+                    assertEquals(3, migrated.openHelper.readableDatabase.version)
+                } finally {
+                    migrated.close()
+                }
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
 
     private suspend fun assertReadOnly(db: PoetryCoreDatabase) {
         db.useWriterConnection { connection ->

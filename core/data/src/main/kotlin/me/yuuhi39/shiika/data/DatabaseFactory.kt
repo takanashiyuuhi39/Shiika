@@ -6,6 +6,8 @@ import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -17,6 +19,26 @@ import java.util.UUID
 import java.util.WeakHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS creations (
+                id TEXT NOT NULL PRIMARY KEY,
+                owner_user_id TEXT NOT NULL DEFAULT 'local_guest',
+                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER,
+                sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+                kind TEXT NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL,
+                cipai_id TEXT, rhyme_system TEXT, linked_poem_id TEXT, tags_json TEXT NOT NULL
+            )
+        """)
+        db.execSQL("""
+            CREATE INDEX IF NOT EXISTS index_creations_owner_user_id_deleted_at_updated_at
+            ON creations(owner_user_id, deleted_at, updated_at)
+        """)
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_creations_linked_poem_id ON creations(linked_poem_id)")
+    }
+}
 
 class DatabaseFactory(context: Context) : AutoCloseable {
     internal val app: Context = context.applicationContext
@@ -175,9 +197,12 @@ class DatabaseFactory(context: Context) : AutoCloseable {
             source
         }
 
-    private val userDatabase = lazy {
-        Room.databaseBuilder(app, UserDataDatabase::class.java, "user_data.db").build()
-    }
+    internal fun openUserDatabase(name: String): UserDataDatabase =
+        Room.databaseBuilder(app, UserDataDatabase::class.java, name)
+            .addMigrations(MIGRATION_2_3)
+            .build()
+
+    private val userDatabase = lazy { openUserDatabase("user_data.db") }
     internal val user by userDatabase
 
     override fun close() {
