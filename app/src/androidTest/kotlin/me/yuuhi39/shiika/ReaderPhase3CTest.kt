@@ -4,11 +4,18 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ComposeView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import me.yuuhi39.shiika.data.Excerpt
 import me.yuuhi39.shiika.data.Note
@@ -23,10 +30,13 @@ import me.yuuhi39.shiika.ui.reader.ReaderSelectionEvent
 import me.yuuhi39.shiika.ui.reader.ShareCardPalette
 import me.yuuhi39.shiika.ui.reader.ShareCardRenderer
 import me.yuuhi39.shiika.ui.reader.ShareCardRequest
+import me.yuuhi39.shiika.ui.reader.ShareCardSheet
+import me.yuuhi39.shiika.ui.reader.ShareCardSheetInternal
 import me.yuuhi39.shiika.ui.reader.ShareCardTemplate
 import me.yuuhi39.shiika.ui.reader.ShiikaWebView
 import me.yuuhi39.shiika.ui.reader.buildHighlightsJson
 import me.yuuhi39.shiika.ui.reader.buildProsodyJson
+import me.yuuhi39.shiika.ui.theme.ShiikaTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -467,5 +477,165 @@ class ReaderPhase3CTest {
         assertEquals(2, cols.size)
         assertEquals(listOf("桃", "之", "夭", "夭"), cols[0])
         assertEquals(listOf("灼", "灼", "其", "华"), cols[1])
+    }
+
+    @Test
+    fun shareCardSheetPreviewLifecycleHandlesRapidSwitchesAndDismissal() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val longBody = buildString {
+            repeat(36) { idx ->
+                append("汉皇重色思倾国，御宇多年求不得。杨家有女初长成，养在深闺人未识。")
+                if (idx < 35) append("\n")
+            }
+        }
+        val longRequest = ShareCardRequest(
+            title = "长恨歌",
+            dynasty = "唐",
+            author = "白居易",
+            bodyText = longBody,
+            isExcerpt = false,
+            isTrad = false,
+        )
+
+        val renderedPreviews = Collections.synchronizedList(mutableListOf<ImageBitmap>())
+        val renderCount = AtomicInteger(0)
+        val pendingLatch = AtomicReference<CountDownLatch?>()
+        val uncaughtError = AtomicReference<Throwable?>()
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            uncaughtError.compareAndSet(null, throwable)
+            previousHandler?.uncaughtException(thread, throwable)
+        }
+
+        fun awaitNextRender(action: () -> Unit) {
+            val target = renderCount.get() + 1
+            val latch = CountDownLatch(1)
+            pendingLatch.set(latch)
+            instrumentation.runOnMainSync(action)
+            if (renderCount.get() < target) {
+                assertTrue("Timed out waiting for share card preview render #$target", latch.await(10, TimeUnit.SECONDS))
+            }
+            pendingLatch.set(null)
+            instrumentation.waitForIdleSync()
+        }
+
+        fun waitMainMs(delayMs: Long) {
+            val latch = CountDownLatch(1)
+            instrumentation.runOnMainSync {
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ latch.countDown() }, delayMs)
+            }
+            assertTrue(latch.await(5, TimeUnit.SECONDS))
+            instrumentation.waitForIdleSync()
+        }
+
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                val showSheet = mutableStateOf(true)
+                val showPublicSmoke = mutableStateOf(false)
+                val templateState = mutableStateOf(ShareCardTemplate.VERTICAL_3_4)
+                val pageIndexState = mutableIntStateOf(0)
+                val composeViewRef = AtomicReference<ComposeView>()
+
+                val initialLatch = CountDownLatch(1)
+                pendingLatch.set(initialLatch)
+
+                scenario.onActivity { activity ->
+                    val composeView = ComposeView(activity).apply {
+                        setContent {
+                            ShiikaTheme(themeKey = "xuan_paper") {
+                                if (showSheet.value) {
+                                    ShareCardSheetInternal(
+                                        request = longRequest,
+                                        cssTheme = "xuan_paper",
+                                        templateState = templateState,
+                                        pageIndexState = pageIndexState,
+                                        onDismiss = { showSheet.value = false },
+                                        onSharePlainText = {},
+                                        onError = {},
+                                        onPreviewRendered = { image ->
+                                            renderedPreviews.add(image)
+                                            renderCount.incrementAndGet()
+                                            pendingLatch.get()?.countDown()
+                                        },
+                                    )
+                                }
+                                if (showPublicSmoke.value) {
+                                    ShareCardSheet(
+                                        request = longRequest,
+                                        cssTheme = "eye_care",
+                                        onDismiss = { showPublicSmoke.value = false },
+                                        onSharePlainText = {},
+                                        onError = {},
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    activity.addContentView(
+                        composeView,
+                        ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        ),
+                    )
+                    composeViewRef.set(composeView)
+                }
+
+                try {
+                    assertTrue("Initial share card preview did not render", initialLatch.await(15, TimeUnit.SECONDS))
+                    pendingLatch.set(null)
+                    instrumentation.waitForIdleSync()
+
+                    // Rapidly switch across all three templates.
+                    awaitNextRender { templateState.value = ShareCardTemplate.HORIZONTAL_3_4 }
+                    awaitNextRender { templateState.value = ShareCardTemplate.HORIZONTAL_9_16 }
+                    awaitNextRender { templateState.value = ShareCardTemplate.VERTICAL_3_4 }
+
+                    // Rapidly flip pages on the multi-page long poem.
+                    awaitNextRender { pageIndexState.intValue = 1 }
+                    awaitNextRender { pageIndexState.intValue = 2 }
+                    awaitNextRender { pageIndexState.intValue = 1 }
+                    awaitNextRender { pageIndexState.intValue = 0 }
+
+                    // Burst switch to exercise in-flight replacement without premature recycle.
+                    instrumentation.runOnMainSync {
+                        templateState.value = ShareCardTemplate.HORIZONTAL_3_4
+                        pageIndexState.intValue = 1
+                        templateState.value = ShareCardTemplate.HORIZONTAL_9_16
+                    }
+                    waitMainMs(300)
+
+                    // Dismiss / remove ShareCardSheetInternal from composition.
+                    instrumentation.runOnMainSync { showSheet.value = false }
+                    waitMainMs(300)
+
+                    assertTrue(
+                        "Expected at least 4 rendered preview ImageBitmaps, got ${renderedPreviews.size}",
+                        renderedPreviews.size >= 4,
+                    )
+                    synchronized(renderedPreviews) {
+                        assertTrue(
+                            "Preview ImageBitmap must NOT be recycled prematurely",
+                            renderedPreviews.none { it.asAndroidBitmap().isRecycled },
+                        )
+                    }
+
+                    // Quick smoke cycle of the public ShareCardSheet wrapper.
+                    instrumentation.runOnMainSync { showPublicSmoke.value = true }
+                    waitMainMs(350)
+                    instrumentation.runOnMainSync { showPublicSmoke.value = false }
+                    waitMainMs(300)
+
+                    assertEquals(null, uncaughtError.get())
+                } finally {
+                    scenario.onActivity {
+                        val cv = composeViewRef.get()
+                        (cv?.parent as? ViewGroup)?.removeView(cv)
+                    }
+                }
+            }
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(previousHandler)
+        }
     }
 }

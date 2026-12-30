@@ -1,6 +1,5 @@
 package me.yuuhi39.shiika.ui.reader
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -35,6 +34,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -56,7 +58,6 @@ import kotlinx.coroutines.withContext
 import me.yuuhi39.shiika.ui.common.bi
 import me.yuuhi39.shiika.ui.theme.ShiikaThemeExtras
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShareCardSheet(
     request: ShareCardRequest,
@@ -65,13 +66,39 @@ fun ShareCardSheet(
     onSharePlainText: () -> Unit,
     onError: (String) -> Unit,
 ) {
+    val templateState = remember { mutableStateOf(ShareCardTemplate.VERTICAL_3_4) }
+    val pageIndexState = remember { mutableIntStateOf(0) }
+    ShareCardSheetInternal(
+        request = request,
+        cssTheme = cssTheme,
+        templateState = templateState,
+        pageIndexState = pageIndexState,
+        onDismiss = onDismiss,
+        onSharePlainText = onSharePlainText,
+        onError = onError,
+        onPreviewRendered = null,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ShareCardSheetInternal(
+    request: ShareCardRequest,
+    cssTheme: String,
+    templateState: MutableState<ShareCardTemplate>,
+    pageIndexState: MutableIntState,
+    onDismiss: () -> Unit,
+    onSharePlainText: () -> Unit,
+    onError: (String) -> Unit,
+    onPreviewRendered: ((ImageBitmap) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val isTrad = request.isTrad
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var template by remember { mutableStateOf(ShareCardTemplate.VERTICAL_3_4) }
-    var pageIndex by remember { mutableIntStateOf(0) }
+    var template by templateState
+    var pageIndex by pageIndexState
     var exporting by remember { mutableStateOf(false) }
 
     val typeface = remember(context) { ShareCardRenderer.loadWenKaiTypeface(context) }
@@ -84,7 +111,8 @@ fun ShareCardSheet(
         if (pageIndex >= pages.size) pageIndex = 0
     }
 
-    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    // Let Compose and ART GC (NativeAllocationRegistry on API 26+) manage the preview bitmap lifecycle.
+    var previewImage by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(request, template, pageIndex, cssTheme, pages) {
         val safeIndex = pageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
         val rendered = withContext(Dispatchers.Default) {
@@ -97,22 +125,15 @@ fun ShareCardSheet(
                 palette = palette,
                 typeface = typeface,
                 scale = 0.5f,
-            )
+            ).asImageBitmap()
         }
-        val old = previewBitmap
-        previewBitmap = rendered
-        if (old != null && !old.isRecycled) {
-            old.recycle()
-        }
+        previewImage = rendered
+        onPreviewRendered?.invoke(rendered)
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            val current = previewBitmap
-            previewBitmap = null
-            if (current != null && !current.isRecycled) {
-                current.recycle()
-            }
+            previewImage = null
         }
     }
 
@@ -174,10 +195,10 @@ fun ShareCardSheet(
                         .heightIn(max = 340.dp)
                         .aspectRatio(aspect),
                 ) {
-                    val bmp = previewBitmap
-                    if (bmp != null && !bmp.isRecycled) {
+                    val image = previewImage
+                    if (image != null) {
                         Image(
-                            bitmap = bmp.asImageBitmap(),
+                            bitmap = image,
                             contentDescription = bi(isTrad, "诗笺预览", "詩箋預覽"),
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxWidth(),

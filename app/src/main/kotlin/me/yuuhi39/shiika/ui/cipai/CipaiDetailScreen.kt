@@ -522,7 +522,7 @@ private fun ToneSlotCell(
         RhymeMark.RHYME -> bi(isTrad, "韵", "韻")
         RhymeMark.CHANGE -> bi(isTrad, "换", "換")
         RhymeMark.REPEAT -> bi(isTrad, "叠", "疊")
-        RhymeMark.LINK -> bi(isTrad, "叶", "葉")
+        RhymeMark.LINK -> bi(isTrad, "叶", "叶")
     }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -615,7 +615,7 @@ private fun CipaiScoreLegend(
             LegendToneItem(ExpectedTone.ZE, glyphColor, bi(isTrad, "仄声", "仄聲"))
             LegendToneItem(ExpectedTone.ANY, glyphColor, bi(isTrad, "可平可仄", "可平可仄"))
             Text(
-                text = bi(isTrad, "朱字：韵 / 换 / 叠 / 叶", "朱字：韻 / 換 / 疊 / 葉"),
+                text = bi(isTrad, "朱字：韵 / 换 / 叠 / 叶", "朱字：韻 / 換 / 疊 / 叶"),
                 style = MaterialTheme.typography.labelSmall,
                 color = ShiikaThemeExtras.colors.subtle,
             )
