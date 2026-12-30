@@ -196,6 +196,8 @@ fun PoemReaderScreen(
     val prosodyEnabled = poemOverride.prosodyEnabled ?: recommendedProsody
     val activeRhymeSystem = poemOverride.rhymeSystem ?: defaultRhymeSystem
 
+    // Both branches below assign value, including the early return when analysis is disabled.
+    @Suppress("ProduceStateDoesNotAssignValue")
     val prosodyAnalysis by produceState<PoemProsodyAnalysis?>(
         initialValue = null,
         key1 = detail?.poem?.id,

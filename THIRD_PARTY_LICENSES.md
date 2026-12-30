@@ -1,6 +1,6 @@
 # 拾叶 / Shiika 第三方内容与授权登记
 
-语料登记与 tools/etl/overrides/source_packs.json 对应。发行前应逐项核对底本、注释、译文、数据整理成果和依赖的授权，并补全所需署名与许可文本。作者逝年筛选只用于初筛。
+语料登记与 tools/etl/overrides/source_packs.json 对应。本记录覆盖 v1.0 内置资源和发布依赖。后续扩展包须单独核对来源与许可。作者逝年筛选只用于初筛。
 
 ## 已使用的组件
 
@@ -8,8 +8,42 @@
 | --- | --- | --- | --- |
 | [OpenCC Python](https://github.com/yichen0831/opencc-python) | opencc-python-reimplemented 0.1.7 | ETL 简繁转换，APK 内含该包的 TSCharacters.txt | [随包 Apache 2.0 文本](core/data/src/main/resources/shiika/OPENCC-LICENSE.txt) |
 | [OpenCC](https://github.com/BYVoid/OpenCC) | BYVoid 和贡献者，字表随上列版本取得 | 离线检索按每字首选映射归一，字表内容未改动 | [上游许可及说明](https://github.com/BYVoid/OpenCC/blob/master/LICENSE) |
-| [霞鹜文楷 (LXGW WenKai)](https://github.com/lxgw/LxgwWenKai) | `v1.530` | 内置唯一字体文件 `app/src/main/assets/fonts/LXGWWenKai-Regular.ttf`，由 Compose 与 WebView（`WebViewAssetLoader`）共享使用，未修改字形 | [SIL Open Font License 1.1](https://github.com/lxgw/LxgwWenKai/blob/main/OFL.txt) |
-| AndroidX、Kotlin、Hilt、SQLite | 见 Gradle 配置与依赖树 | Android 运行时及构建工具 | 发布前按最终依赖树核对许可和 NOTICE |
+| [霞鹜文楷 (LXGW WenKai)](https://github.com/lxgw/LxgwWenKai) | `v1.530` | 内置唯一字体文件 `app/src/main/assets/fonts/LXGWWenKai-Regular.ttf`，由 Compose 与 WebView（`WebViewAssetLoader`）共享使用，未修改字形 | [随包 OFL 1.1](app/src/main/assets/licenses/LXGW-WENKAI-OFL.txt)，含 LXGW、Klee 作者署名、保留字体名和[上游附加许可](https://github.com/lxgw/LxgwWenKai/blob/v1.530/OFL.txt) |
+| 种子辞典 | [构建脚本](tools/etl/build_seed_dict.py) | 35 个词头、23 条《康熙字典》节选 | 详见下方辞典来源及库内 `dict_meta` |
+
+## v1.0 随包许可核对（2026-12-30）
+
+按 [LicensesRepository](app/src/main/kotlin/me/yuuhi39/shiika/ui/settings/LicensesRepository.kt) 的读取路径，逐字节核对 Debug APK、Release APK 与 Release AAB 的五份离线文本。下表为 APK 路径。AAB 的资源文件在 `base/assets/`，类路径文件在 `base/root/`。
+
+| 许可页条目 | 署名与许可 | APK 内路径 |
+| --- | --- | --- |
+| 中华古诗词数据库精选 | JackeyGao，MIT | [shiika/CHINESE-POETRY-LICENSE.txt](core/data/src/main/resources/shiika/CHINESE-POETRY-LICENSE.txt) |
+| OpenCC 简繁字表 | OpenCC 及贡献者，Apache 2.0 | [shiika/OPENCC-LICENSE.txt](core/data/src/main/resources/shiika/OPENCC-LICENSE.txt) |
+| 霞鹜文楷 | LXGW 与 The Klee Project Authors，SIL OFL 1.1 | [assets/licenses/LXGW-WENKAI-OFL.txt](app/src/main/assets/licenses/LXGW-WENKAI-OFL.txt) |
+| 词谱结构参考 | Charles 闵，MIT | [prosody/CHINESE-WORD-RHYME-LICENSE.txt](core/prosody/src/main/resources/prosody/CHINESE-WORD-RHYME-LICENSE.txt) |
+| Unicode Unihan 读音数据 | Unicode, Inc.，Unicode License V3 | [prosody/UNICODE-LICENSE.txt](core/prosody/src/main/resources/prosody/UNICODE-LICENSE.txt) |
+
+字体许可按 [v1.530 固定提交](https://github.com/lxgw/LxgwWenKai/blob/4becfb4d5cf0c92cfdb60a6e9b504bda43315325/OFL.txt) 核对，保留完整五项条件，仅清理行尾空格。字体文件保持原样。
+
+### 种子辞典
+
+`assets/databases/dict_seed.db` 按词头选录教育部《重編國語辭典修訂本》的单条义项，经[萌典](https://www.moedict.tw/about.html)取得，移除网页格式，依[署名－禁止改作 3.0 台湾](https://creativecommons.org/licenses/by-nd/3.0/tw/)登记。“天階”为拾叶自撰补释。单字层取自[《康熙字典》公版原文整理本](https://github.com/7468696e6b/kangxiDictText/blob/master/kangxizidian-v3f.txt)。来源及许可链接随库保存。
+
+### Gradle 发布依赖
+
+以 `./gradlew :app:dependencies --configuration releaseRuntimeClasspath` 的解析结果、对应 Maven POM 和 APK 内的许可与 NOTICE 为准。各组件保留上游署名。构建插件、注解处理器和测试工具单独核对，不计入运行时组件版本。
+
+| 组件 | 发布解析版本 | 许可 |
+| --- | --- | --- |
+| Kotlin 标准库、Kotlin 协程 Android | 2.1.10、1.9.0（Kotlin 构建插件为 2.0.21） | Apache 2.0 |
+| AndroidX Compose UI、Material 3 | 1.7.6、1.3.1（BOM 2024.12.01） | Apache 2.0 |
+| Activity Compose、Navigation Compose、WebKit | 1.10.0、2.8.5、1.12.1 | Apache 2.0 |
+| Room Runtime / Paging、Paging、DataStore Preferences | 2.7.2、3.3.6、1.1.2 | Apache 2.0 |
+| Dagger / Hilt Android、AndroidX Hilt Navigation Compose | 2.55、1.2.0 | Apache 2.0 |
+| AndroidX SQLite Bundled | 2.5.2 | 封装层为 Apache 2.0，[SQLite 引擎为公有领域](https://www.sqlite.org/copyright.html) |
+| DataStore Preferences External Protobuf | 1.1.2 | BSD-3-Clause，附 [Google 版权声明及许可](app/src/main/resources/META-INF/shiika/PROTOBUF-LICENSE.txt) |
+
+保留 APK 内 `META-INF/NOTICE.md`（Jakarta Dependency Injection）、`META-INF/androidx/room/room-common/LICENSE.txt`（[Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)）及 `META-INF/shiika/PROTOBUF-LICENSE.txt`（[Protobuf 上游许可](https://github.com/protocolbuffers/protobuf/blob/v25.3/LICENSE)）。上述依赖声明独立于许可页的五份内容文本。
 
 ## 样本核对记录
 

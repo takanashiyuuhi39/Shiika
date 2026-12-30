@@ -1,9 +1,9 @@
 # 拾叶 / Shiika — 项目进度、待办与风险看板
 
-- **当前状态**：**Phase 3（3A `6d2298b` + 3B `3b7a5e3` + 3C `116ed85` + `9e5f32a` + 4dp 间距修正）正式验收通过 → 准备进入 Phase 4（全量扩展包热切换 + 字体按需下载/SAF 导入 + `user_data.db` JSON/WebDAV 备份恢复 + GitHub Actions CI/Release）**
+- **当前状态**　**v1.0 全部里程碑完成，待打 Tag 发布**
 - **正式包名**：`me.yuuhi39.shiika`（`debug` 自动追加 `.debug`）
 - **权威规范**：`docs/SPEC.md` (v0.2)
-- **最后更新**：2026-12-30（Phase 3 全部里程碑与复审收口通过）
+- **最后更新**　2026-12-30（Phase 4A、4B、4C 已验收）
 
 ---
 
@@ -41,7 +41,10 @@
   - [x] **Phase 3A（Codex，`6d2298b`）**：R7 四层数据合规清洗门禁落地（默认剥离现代注/译/赏析并实测剥离 510 条、`source_packs.json` 强绑定 `THIRD_PARTY_LICENSES.md`、全球 70 年公版硬上限 `MAX_DEATH_YEAR = 1955`、自动生成 `compliance_audit_summary.md`）；精选库扩充至 **1,414 首**（含 50 首逐首核验近代公版诗，体积 4.84 MB）；新增 `PoetryRepository.featuredLine(seed)` 双语 JOIN 接口清零 R5 `featured_lines` 短板。
   - [x] **Phase 3B（Codex，`3b7a5e3`）**：构建纯 Kotlin JVM `:core:prosody` 格律引擎（《平水韵》106 韵 / 《词林正韵》19 部 / 《中华新韵》14 部 + `variants.tsv` 3,026 条 + `CipaiPatternParser`），扩充 `catalog.json` 高频词牌《钦定词谱》多变体并重建 `poetry_core.db`。
   - [x] **Phase 3C（Antigravity，`116ed85` + `9e5f32a` + 4dp 间距修正）**：交付首页「今日一句」`4dp` 细双线版框（右起竖排 + 左下朱印 + 换一句）、防 OOM 分页分享「诗笺」（竖排 3:4 / 横排 3:4 & 9:16、预览 `ImageBitmap` 交 GC、离屏导出逐页 `recycle()`、`FileProvider` 分享）、阅读器纯 CSS 伪元素平仄角标点（零文本节点注入，R1 无回归）、词牌页《钦定词谱》多变体可视化（`○ / ● / ◐` + 朱红 `韵 / 换 / 叠 / 叶` + `LONGPU` 原文降级），并收口底栏「批注」仅计 `notes.size`。
-- [ ] **Phase 4**：全量扩展包下载与单活库安全热切换（清零 R4）+ 字体按需下载/SAF 导入 + `user_data.db` JSON/WebDAV 备份恢复 + 完整 `THIRD_PARTY_LICENSES.md` 核验 + GitHub Actions CI/Release
+- [x] **Phase 4（已验收通过）**
+  - [x] **Phase 4A（`ef6b1b5`）**　单活静态库安全热切换，清零 R4。离线扩展包、字体私有托管、本地 JSON 与 WebDAV 备份恢复均已交付。
+  - [x] **Phase 4B（`23aa55f`）**　设置与管理、扩展包、字体导入、备份恢复、离线许可和宣纸启动页已接入。凭据降级与文件失效问题在 4C 复审中修复。
+  - [x] **Phase 4C**　独立复审与修复（`beeea25`）、签名与未签名构建验证、CI / Release 工作流、随包许可和文档收口完成。
 
 ---
 
@@ -83,6 +86,38 @@
 3. **Phase 3C 视觉与交互（`116ed85` + `9e5f32a` + 4dp 间距修正）**　✅ 首页「今日一句」`4dp` 细双线版框（已修正内边距为 `4dp` 严格对齐 `DESIGN.md §4.3 / §7`）、防 OOM 分页诗笺（预览 `ImageBitmap?` 交 GC、离屏写盘逐页 `recycle()`、`FileProvider` 分享）、阅读器纯 CSS 伪元素平仄角标点（零文本节点注入、R1 零回归）、词牌页多变体可视化（`○ / ● / ◐` + 朱红 `韵 / 换 / 叠 / 叶`、繁体「叶」正确、`LONGPU` 降级）、底栏「批注」收口为仅计 `notes.size`。
 4. **全量测试结果**　✅ `:core:prosody` **13/13**、`:core:data` **29/29**、`:app` **13/13**（含 `ReaderPhase3CTest` 4 条新用例，0 失败 / 0 错误 / 0 跳过）。
 
+### Phase 4（2026-12-30）
+
+1. **4A 数据层**　`ef6b1b5` 通过并发读、同名全量包更新和卸载回退测试。每代静态库独立存放，发布时原子切换，最后一个在途读取结束后关闭旧库。已验证旧分页失效、Pager 自动重建、用户库隔离、备份事务回滚、墓碑合并与 R2 孤儿防护。
+2. **4B 独立复审**　`23aa55f` 的 30 个变更文件均在 `app/`。未修改两个核心模块或 Room v2，未直接访问 DAO，发布依赖中未发现 GMS、第三方网络或图片库。核对原始报告，格律 13/13、数据 41/41（15:07:08）、应用 16/16（15:07:41），均早于 15:08:23 提交。阅读器保留 CSP、同源资源加载和外联 403，自定义字体限制在私有目录的单文件路径。诗笺预览不手动回收位图。
+3. **4C 安全与稳定性**　`beeea25` 删除密码明文读写路径，加载和保存时移除历史键。密钥库失败时清除旧密文，仅使用本次会话的密码并给出简繁中文提示。未发现输出密码的日志。字体文件失效或权限撤销时显示读取失败提示。新增 3 项仪器测试覆盖磁盘残留、会话与提示、文件异常。
+4. **本地验收**　Android 11 / API 30（YomiM1Test）。`:core:prosody:test` **13/13**、`:core:data:connectedDebugAndroidTest` **41/41**、`:app:connectedDebugAndroidTest` **19/19**，共 **73/73**，失败、错误、跳过均为 0。`:app:assembleDebug`、`:app:assembleRelease`、`:app:bundleRelease` 和 `:app:lintDebug` 均通过。lint 为 0 错误、11 警告（10 条依赖更新建议、1 条应用图标提示）。日夜样式对 API 27 导航栏属性标记目标版本。阅读页格律计算的两个分支均赋值，仅在该声明处排除 Compose 的误报。
+5. **ETL 与分发**　`test_compliance_gate.py` **6/6**，`verify_core_db.py` 通过 1,414 首作品、50 首近代诗、FTS5 完整性及逐字节重建校验。核对 Debug / Release APK 和 Release AAB 中的五份离线许可，补齐霞鹜文楷 v1.530 的原版 OFL 条款和 Protobuf 声明，详见[授权登记](../THIRD_PARTY_LICENSES.md)。
+
+#### 4B 界面复核（对应 DESIGN §7）
+
+本次在 API 30 上截图核对文库、设置和许可页，结合三主题渲染、R1 及诗笺仪器测试复核。未改动的阅读排版沿用已验收基线。
+
+| 项 | 结果与依据 |
+| --- | --- |
+| 1 界面语言 | 操作、返回和失败提示使用简繁中文。许可页保留上游专名、许可证标识和原文，远程文件名为可编辑数据。 |
+| 2 壳芯色板 | 设置与许可页沿用全局主题，三主题渲染用例通过。阅读器沿用本地样式与同主题背景。 |
+| 3 朱印 | 文库印记与选中项共两处，计数使用弱色。设置页选中字库使用单个朱红标记。 |
+| 4 阅读顶栏 | 保留返回、横竖排、简繁、字号四项。管理入口设在顶级页。 |
+| 5 正文排版 | 字体切换只更新字体样式，原有小序、题署、下划线和选区约定保留。 |
+| 6 首页 | 双线版框和五列书脊保留。 |
+| 7 字体 | 默认文楷保留，导入、切换、损坏回退、删除与 WebView 选区用例通过。 |
+| 8 导航 | 底栏保留文库、检索、收藏三项和 12dp × 1.5dp 短线，设置和许可为下级路由。 |
+| 9 动效 | 顶级淡入淡出、设置与许可详情上浮和返回过渡保留。阅读页保持不透明，R1 横竖排与手柄用例通过。 |
+| 10 可访问性 | 顶栏操作保留至少 48dp 热区。按三套背景色计算，正文最低 13.72:1，二级辅文最低 5.38:1。 |
+
+#### 发布操作
+
+- [CI](../.github/workflows/ci.yml) 在推送到 `main` 或创建、更新拉取请求时执行。ETL 使用 Windows Python 3.13.14（SQLite 3.50.4）以匹配随库版本，Android 使用 JDK 17 和 Gradle 缓存。
+- [Release](../.github/workflows/release.yml) 由 `v*` 标签推送或手动触发，先复用完整 CI。配置 `KEYSTORE_BASE64`（密钥库文件的 Base64）、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD` 后，工作流签名并验签 APK 和 AAB。仅部分配置时停止打包。全部留空时生成未签名包供本地签名，本地签名后须重新计算摘要。
+- 成功打包后从 `shiika-release` 工作流产物取得 APK、AAB 和 `SHA256SUMS.txt`。只有已签名的标签推送才自动创建 GitHub Release。手动构建和未签名包仅上传工作流产物。
+- 本地已通过 actionlint、临时测试密钥签名验签、无密钥与部分配置分支、两包 SHA-256 验证。尚未推送标签或在 GitHub 托管环境执行。v1.0 指项目里程碑，当前应用元数据与设置页仍为 `0.1.0`（versionCode 1），打标签不会改写包内版本。
+
 ---
 
 ## 3. 高优先级风险与技术债登记册（持续盯防）
@@ -92,7 +127,7 @@
 | **R1** | **WebView 竖排 `vertical-rl` 长按选词、系统 `ActionMode` 与 UTF-16 偏移冲突** | **Phase 1B（已过闸门）** | **✅ 自动化与 API 30 闸门通过（`930a8cf` + `116ed85`）**：双签名 `startActionMode` 保留手柄清菜单、`TreeWalker` + `𠮷` 代理对 + `vertical-rl` 跨列 `firstRect`、开启格律角标零偏移与零外联均已通过仪器测试。*非阻断跟进*：随 Phase 4 真机联调，在 API 33+ 较新 WebView 上复核长按选词与拖拽手柄的手感。 |
 | **R2** | **软删除 `Folder` 后名下 `Bookmark` 成为孤儿记录** | Phase 2A | **✅ 已清零（`15b2e32`）**：`deleteFolder` 事务内联动软删除名下书签 + 全部书签读查询强制 `JOIN folders` 过滤 `deleted_at IS NULL`，经 `UserLibraryRepositoryTest`（含回滚触发器与原始孤儿注入测试）验证通过。 |
 | **R3** | **`AUTHOR` 实体重定向尚未接入 DAO/Repository** | Phase 1A | **✅ 已清零（`6079b2f`）**：`PoemDao.authorDetail()` 与 `browse()` 均已接入 `AUTHOR` 重定向并经 `PoetryRepositoryTest` 验证。 |
-| **R4** | **单活库热切换并发关闭风险** | **Phase 4（重点清零）** | **待处理**：`DatabaseFactory.poetry()` 当前检测到 `poetry_full.db` 后会立即 `db.close()`；Phase 4 做在线包热切换时需引入显式切换事件失效旧 `PagingSource` 并安全关闭旧连接。 |
+| **R4** | **单活库热切换并发关闭风险** | Phase 4A | **✅ 已清零（`ef6b1b5`）**。独立代次文件与原子切换保护在途读取，旧库按租约退场。并发查询、分页失效及自动重建、全量包原地更新和回退均通过。 |
 | **R5** | **繁体模式下的部分辅助字段混排** | Phase 2–4 | **部分清零（`6d2298b`）**：`featured_lines` 已通过 SQL `JOIN` 取双语标题与作者清零；仅余 `poem_variants` 的 `base_text`/`variant_text` 仍为底本字形，后续按需补齐繁体展示。 |
 | **R6** | **编译期彻底锁死 `:app` 访问 DAO** | Phase 1A | **✅ 已清零（`6079b2f` + `15b2e32`）**：`PoemDao`/`LibraryDao` 及 `DatabaseFactory.poetry()`/`user` 已全部改为 `internal`。 |
-| **R7** | **语料版权与双渠道上架合规** | **Phase 3–4** | **✅ Phase 3 前置四层清洗闸门已通过（`6d2298b`）**：① 默认剥离第三方现代注/译/赏析；② `source_packs.json` 白名单强绑定 `THIRD_PARTY_LICENSES.md`；③ 全球 70 年公版线 `MAX_DEATH_YEAR = 1955`；④ 自动生成 `compliance_audit_summary.md`（50 首近代诗逐首核验）。*Phase 4 延续*：全量包与扩展辞典入库沿用同一四层门禁，发布前完成全量 `THIRD_PARTY_LICENSES.md` 核验与软著材料准备。 |
+| **R7** | **语料版权与双渠道上架合规** | Phase 3–4 | **✅ v1.0 内置范围核对完成**。保留 `6d2298b` 四层门禁、1955 年筛选上限及 50 首近代诗逐首核验。4C 核对随包许可与核心依赖。新扩展包另行核对来源、署名及授权，渠道材料按实际发行范围复核。 |
