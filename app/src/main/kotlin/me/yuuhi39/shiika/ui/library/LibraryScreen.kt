@@ -258,7 +258,7 @@ fun LibraryScreen(
     }
 }
 
-// DESIGN.md §4.3 & §5.1: 4dp micro-rounded fine double-line frame (outer 1dp + 3dp inset + inner 0.5dp),
+// DESIGN.md §4.3 & §5.1: 4dp micro-rounded fine double-line frame (outer 1dp + 4dp inset + inner 0.5dp),
 // generous whitespace, right-to-left vertical featured line in WenKai, bottom-left vertical title + 2dp vermilion seal.
 @Composable
 private fun TodayFeaturedLineFrame(
@@ -298,7 +298,7 @@ private fun TodayFeaturedLineFrame(
             )
             .semantics { contentDescription = openDesc }
             .clickable(onClick = onOpenPoem)
-            .padding(3.dp),
+            .padding(4.dp),
     ) {
         Box(
             modifier = Modifier
