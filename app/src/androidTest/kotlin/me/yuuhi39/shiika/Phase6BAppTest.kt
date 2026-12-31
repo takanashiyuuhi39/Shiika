@@ -726,6 +726,17 @@ class Phase6BAppTest {
     }
 
     @Test
+    fun bundledTraditionalReadingsCoverEditionsAndSupplementaryCharacters() {
+        val readings = "渐歇、爷、銮、堕、鲲、剑、迳、湿、垆、惭、七弦"
+        assertEquals(readings, toTraditionalIfNeeded(readings, false))
+        assertEquals("漸歇、爺、鑾、墮、鯤、劍、逕、溼、壚、慚、七絃", toTraditionalIfNeeded(readings, true))
+        assertEquals("𠁞儣𠗣🌙劍", toTraditionalIfNeeded("𠀾𠆲㓆🌙剑", true))
+        assertEquals("註云白髮，皇后讀東坡詞", toTraditionalIfNeeded("注云白发，皇后读东坡词", true))
+        assertEquals("燻裏卻", toTraditionalIfNeeded("熏里却", true))
+        assertEquals("", toTraditionalIfNeeded("", true))
+    }
+
+    @Test
     fun commentarySheetTraditionalModeConvertsMetadataVariantsAndShowsDistinctHeader() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val poetry = testEntryPoint().poetryRepository()

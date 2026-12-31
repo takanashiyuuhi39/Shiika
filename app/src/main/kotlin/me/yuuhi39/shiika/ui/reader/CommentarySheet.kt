@@ -154,8 +154,7 @@ internal fun buildPoemCommentarySections(
         val tradParagraphs = detail.poem.contentTrad.split("\n")
         detail.variants.map { v ->
             v.copy(
-                baseText = sliceTradBaseText(tradParagraphs, v)
-                    ?: toTraditionalIfNeeded(v.baseText, true),
+                baseText = toTraditionalIfNeeded(sliceTradBaseText(tradParagraphs, v) ?: v.baseText, true),
                 variantText = toTraditionalIfNeeded(v.variantText, true),
                 sourceNote = v.sourceNote?.let { toTraditionalIfNeeded(it, true) },
             )

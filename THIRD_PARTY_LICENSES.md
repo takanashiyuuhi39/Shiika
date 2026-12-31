@@ -6,8 +6,8 @@
 
 | 项目 | 版本或来源 | 用途与分发 | 许可记录 |
 | --- | --- | --- | --- |
-| [OpenCC Python](https://github.com/yichen0831/opencc-python) | opencc-python-reimplemented 0.1.7 | ETL 简繁转换，APK 内含该包的 TSCharacters.txt | [随包 Apache 2.0 文本](core/data/src/main/resources/shiika/OPENCC-LICENSE.txt) |
-| [OpenCC](https://github.com/BYVoid/OpenCC) | BYVoid 和贡献者，字表随上列版本取得 | 离线检索按每字首选映射归一，字表内容未改动 | [上游许可及说明](https://github.com/BYVoid/OpenCC/blob/master/LICENSE) |
+| [OpenCC Python](https://github.com/yichen0831/opencc-python) | opencc-python-reimplemented 0.1.7 | ETL 简繁转换，APK 内含该包的 TSCharacters.txt 和派生的 [s2t_chars.tsv](app/src/main/resources/s2t_chars.tsv) | [随包 Apache 2.0 文本](core/data/src/main/resources/shiika/OPENCC-LICENSE.txt) |
+| [OpenCC](https://github.com/BYVoid/OpenCC) | BYVoid 和贡献者，字表随上列版本取得 | 离线检索使用原始 TSCharacters.txt。评注繁化字表由 STCharacters.txt 经 s2t 单字转换生成，按码点排序，仅保留字形有变化的首选映射 | [上游许可及说明](https://github.com/BYVoid/OpenCC/blob/master/LICENSE) |
 | [霞鹜文楷 (LXGW WenKai)](https://github.com/lxgw/LxgwWenKai) | `v1.530` | 内置唯一字体文件 `app/src/main/assets/fonts/LXGWWenKai-Regular.ttf`，由 Compose 与 WebView（`WebViewAssetLoader`）共享使用，未修改字形 | [随包 OFL 1.1](app/src/main/assets/licenses/LXGW-WENKAI-OFL.txt)，含 LXGW、Klee 作者署名、保留字体名和[上游附加许可](https://github.com/lxgw/LxgwWenKai/blob/v1.530/OFL.txt) |
 | 种子辞典 | [构建脚本](tools/etl/build_seed_dict.py) | 320 个词头、130 条《康熙字典》节选 | 详见下方辞典来源及库内 `dict_meta` |
 
