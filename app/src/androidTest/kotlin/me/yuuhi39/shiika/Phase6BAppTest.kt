@@ -29,7 +29,9 @@ import me.yuuhi39.shiika.ui.author.AuthorDetailScreen
 import me.yuuhi39.shiika.ui.author.AuthorDetailViewModel
 import me.yuuhi39.shiika.ui.collection.CollectionsScreen
 import me.yuuhi39.shiika.ui.collection.CollectionsViewModel
+import me.yuuhi39.shiika.ui.common.toTraditionalIfNeeded
 import me.yuuhi39.shiika.ui.creation.CreationHubScreenContent
+import me.yuuhi39.shiika.ui.profile.AboutScreenContent
 import me.yuuhi39.shiika.ui.reader.CommentaryDisplayEntry
 import me.yuuhi39.shiika.ui.reader.PoemCommentarySections
 import me.yuuhi39.shiika.ui.reader.PoemCommentarySheet
@@ -679,6 +681,7 @@ class Phase6BAppTest {
                         val texts = collectAllWindowTexts()
                         texts.any { it == "题注" } &&
                             texts.any { it == "评注" } &&
+                            texts.any { it == "历代评注" } &&
                             texts.any { it == "异文校记" } &&
                             texts.any { it == "东坡词" } &&
                             texts.any { it == "宋·苏轼" } &&
@@ -719,6 +722,171 @@ class Phase6BAppTest {
                     collectAllWindowTexts().any { it.contains("暫未收錄該篇文獻評註與校記") }
                 },
             )
+        }
+    }
+
+    @Test
+    fun commentarySheetTraditionalModeConvertsMetadataVariantsAndShowsDistinctHeader() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val poetry = testEntryPoint().poetryRepository()
+
+        // Direct helper checks (passthrough + phrase calibration + 1-to-many guards)
+        assertEquals("东坡词", toTraditionalIfNeeded("东坡词", isTrad = false))
+        assertEquals("東坡詞", toTraditionalIfNeeded("东坡词", isTrad = true))
+        assertEquals("詞苑叢談", toTraditionalIfNeeded("词苑丛谈", isTrad = true))
+        assertEquals("宋·蘇軾", toTraditionalIfNeeded("宋·苏轼", isTrad = true))
+        assertEquals("清·厲鶚編", toTraditionalIfNeeded("清·厉鹗编", isTrad = true))
+        assertEquals("宋詩紀事", toTraditionalIfNeeded("宋诗纪事", isTrad = true))
+        assertEquals("全唐詩異本", toTraditionalIfNeeded("全唐诗异本", isTrad = true))
+        assertEquals("一作天街（自動歸併異本）", toTraditionalIfNeeded("一作天街（自动归并异本）", isTrad = true))
+        assertEquals("銀", toTraditionalIfNeeded("银", isTrad = true))
+        assertEquals("紅", toTraditionalIfNeeded("红", isTrad = true))
+        assertEquals("註云", toTraditionalIfNeeded("注云", isTrad = true))
+        assertEquals("陸游", toTraditionalIfNeeded("陆游", isTrad = true))
+        assertEquals("范仲淹", toTraditionalIfNeeded("范仲淹", isTrad = true))
+
+        // Real DB poem: moon (TITLE_NOTE + COMMENTARY)
+        val moonDetail = checkNotNull(poetry.poemDetail(moonId))
+        val moonTrad = buildPoemCommentarySections(moonDetail, isTrad = true)
+        assertEquals(1, moonTrad.titleNotes.size)
+        assertEquals("東坡詞", moonTrad.titleNotes[0].sourceWork)
+        assertEquals("宋·蘇軾", moonTrad.titleNotes[0].sourceAuthor)
+        assertEquals(1, moonTrad.commentaries.size)
+        assertEquals("詞苑叢談", moonTrad.commentaries[0].sourceWork)
+        assertEquals("清·徐釚", moonTrad.commentaries[0].sourceAuthor)
+
+        // Real DB poem: autumn (NOTE_ONLY fallback + INLINE exact slice from contentTrad)
+        val autumnDetail = checkNotNull(poetry.poemDetail(autumnId))
+        val autumnTrad = buildPoemCommentarySections(autumnDetail, isTrad = true)
+        assertEquals(3, autumnTrad.variants.size)
+        val noteOnly = autumnTrad.variants.first { it.granularity == Granularity.NOTE_ONLY }
+        assertEquals("銀", noteOnly.baseText)
+        assertEquals("紅", noteOnly.variantText)
+        assertEquals("維基文庫《秋夕》校記", noteOnly.sourceNote)
+        val inlineBases = autumnTrad.variants
+            .filter { it.granularity == Granularity.INLINE }
+            .map { it.baseText }
+            .toSet()
+        assertTrue("Expected 天階 slice in $inlineBases", "天階" in inlineBases)
+        assertTrue("Expected 臥 slice in $inlineBases", "臥" in inlineBases)
+
+        // Out-of-bounds offset variant fallback -> uses toTraditionalIfNeeded
+        val fallbackVariant = PoemVariant(
+            id = "vr:oob",
+            poemId = moonId,
+            granularity = Granularity.INLINE,
+            paragraphIndex = 99,
+            startOffset = 0,
+            endOffset = 1,
+            baseText = "银",
+            variantText = "红",
+            sourceNote = "全唐诗异本",
+        )
+        val moonWithFallbackTrad = buildPoemCommentarySections(
+            moonDetail.copy(variants = listOf(fallbackVariant)),
+            isTrad = true,
+        )
+        assertEquals("銀", moonWithFallbackTrad.variants[0].baseText)
+        assertEquals("紅", moonWithFallbackTrad.variants[0].variantText)
+        assertEquals("全唐詩異本", moonWithFallbackTrad.variants[0].sourceNote)
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val modeState = mutableStateOf(0) // 0 = moon+fallback, 1 = autumn, 2 = about
+            val aboutTradState = mutableStateOf(false)
+            scenario.onActivity { activity ->
+                val cv = ComposeView(activity).apply {
+                    setContent {
+                        ShiikaTheme(themeKey = "xuan_paper") {
+                            when (modeState.value) {
+                                0 -> PoemCommentarySheet(
+                                    sections = moonWithFallbackTrad,
+                                    isTrad = true,
+                                    onDismiss = {},
+                                )
+                                1 -> PoemCommentarySheet(
+                                    sections = autumnTrad,
+                                    isTrad = true,
+                                    onDismiss = {},
+                                )
+                                else -> AboutScreenContent(
+                                    isTrad = aboutTradState.value,
+                                    versionName = BuildConfig.VERSION_NAME,
+                                    checkingUpdate = false,
+                                    onBack = {},
+                                    onOpenLicenses = {},
+                                    onCheckUpdate = {},
+                                    onOpenRepository = {},
+                                )
+                            }
+                        }
+                    }
+                }
+                activity.setContentView(cv)
+            }
+            instrumentation.waitForIdleSync()
+
+            // 1. Combined moon + fallback variant in Traditional mode
+            assertTrue(
+                "Expected Traditional commentary sheet with distinct header: ${collectAllWindowTexts()}",
+                awaitCondition {
+                    val texts = collectAllWindowTexts()
+                    texts.any { it == "評註" } &&
+                        texts.any { it == "題註" } &&
+                        texts.any { it == "歷代評註" } &&
+                        texts.any { it == "異文校記" } &&
+                        texts.any { it == "東坡詞" } &&
+                        texts.any { it == "宋·蘇軾" } &&
+                        texts.any { it == "詞苑叢談" } &&
+                        texts.any { it == "清·徐釚" } &&
+                        texts.any { it == "底本：銀" } &&
+                        texts.any { it == "異文：紅" } &&
+                        texts.any { it == "說明：全唐詩異本" }
+                },
+            )
+            val moonTexts = collectAllWindowTexts()
+            for (forbidden in listOf("东坡词", "词苑丛谈", "宋·苏轼", "历代评注", "底本：银", "異文：红", "全唐诗异本")) {
+                assertFalse("Simplified leak '$forbidden' found in $moonTexts", moonTexts.any { it.contains(forbidden) })
+            }
+
+            // 2. Real autumn poem variants in Traditional mode
+            instrumentation.runOnMainSync { modeState.value = 1 }
+            instrumentation.waitForIdleSync()
+            assertTrue(
+                "Expected Traditional autumn variants: ${collectAllWindowTexts()}",
+                awaitCondition {
+                    val texts = collectAllWindowTexts()
+                    texts.any { it == "異文校記" } &&
+                        texts.any { it == "底本：銀" } &&
+                        texts.any { it == "異文：紅" } &&
+                        texts.any { it == "說明：維基文庫《秋夕》校記" } &&
+                        texts.any { it == "底本：天階" } &&
+                        texts.any { it == "底本：臥" }
+                },
+            )
+            val autumnTexts = collectAllWindowTexts()
+            for (forbidden in listOf("底本：银", "異文：红", "底本：天阶", "底本：卧", "维基文库")) {
+                assertFalse("Simplified leak '$forbidden' found in $autumnTexts", autumnTexts.any { it.contains(forbidden) })
+            }
+
+            // 3. AboutScreen copy updated in both Simplified & Traditional
+            instrumentation.runOnMainSync {
+                aboutTradState.value = false
+                modeState.value = 2
+            }
+            instrumentation.waitForIdleSync()
+            assertTrue(
+                "Expected updated Simp copy on AboutScreen: ${collectAllWindowTexts()}",
+                awaitCondition { collectAllWindowTexts().any { it.contains("摘抄笔记与随笔创作") } },
+            )
+            assertFalse(collectAllWindowTexts().any { it.contains("摘抄批注") })
+
+            instrumentation.runOnMainSync { aboutTradState.value = true }
+            instrumentation.waitForIdleSync()
+            assertTrue(
+                "Expected updated Trad copy on AboutScreen: ${collectAllWindowTexts()}",
+                awaitCondition { collectAllWindowTexts().any { it.contains("摘抄筆記與隨筆創作") } },
+            )
+            assertFalse(collectAllWindowTexts().any { it.contains("摘抄批註") })
         }
     }
 }

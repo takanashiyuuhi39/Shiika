@@ -31,6 +31,7 @@ import me.yuuhi39.shiika.data.Granularity
 import me.yuuhi39.shiika.data.PoemDetail
 import me.yuuhi39.shiika.data.PoemVariant
 import me.yuuhi39.shiika.ui.common.bi
+import me.yuuhi39.shiika.ui.common.toTraditionalIfNeeded
 import me.yuuhi39.shiika.ui.theme.ShiikaThemeExtras
 
 internal data class CommentaryDisplayEntry(
@@ -54,6 +55,19 @@ private val WHITESPACE_REGEX = Regex("\\s+")
 private fun normalizeForDedup(text: String): String =
     text.trim().replace(WHITESPACE_REGEX, "")
 
+private fun sliceTradBaseText(
+    tradParagraphs: List<String>,
+    variant: PoemVariant,
+): String? {
+    val pIdx = variant.paragraphIndex ?: return null
+    val start = variant.startOffset ?: return null
+    val end = variant.endOffset ?: return null
+    if (pIdx !in tradParagraphs.indices) return null
+    val paragraph = tradParagraphs[pIdx]
+    if (start < 0 || end <= start || end > paragraph.length) return null
+    return paragraph.substring(start, end).takeIf { it.isNotBlank() }
+}
+
 internal fun buildPoemCommentarySections(
     detail: PoemDetail,
     isTrad: Boolean,
@@ -70,7 +84,7 @@ internal fun buildPoemCommentarySections(
     val prefaceSimp = detail.poem.prefaceSimp?.trim().orEmpty()
     val prefaceTrad = detail.poem.prefaceTrad?.trim().orEmpty()
     val prefaceDisplay = if (isTrad) {
-        prefaceTrad.ifBlank { prefaceSimp }
+        prefaceTrad.ifBlank { toTraditionalIfNeeded(prefaceSimp, true) }
     } else {
         prefaceSimp.ifBlank { prefaceTrad }
     }
@@ -92,15 +106,22 @@ internal fun buildPoemCommentarySections(
             )
         }
         for (c in rawTitleNotes) {
-            val body = (if (isTrad) c.contentTrad else c.contentSimp)
-                .trim()
-                .ifBlank { c.contentSimp.trim() }
+            val body = if (isTrad) {
+                c.contentTrad.trim().ifBlank { toTraditionalIfNeeded(c.contentSimp.trim(), true) }
+            } else {
+                c.contentSimp.trim()
+            }
             if (body.isEmpty()) continue
             add(
                 CommentaryDisplayEntry(
                     id = c.id,
-                    sourceWork = c.sourceWork.trim().ifBlank { bi(isTrad, "古籍文献", "古籍文獻") },
-                    sourceAuthor = c.sourceAuthor?.trim()?.takeIf { it.isNotBlank() },
+                    sourceWork = c.sourceWork.trim()
+                        .takeIf { it.isNotBlank() }
+                        ?.let { toTraditionalIfNeeded(it, isTrad) }
+                        ?: bi(isTrad, "古籍文献", "古籍文獻"),
+                    sourceAuthor = c.sourceAuthor?.trim()
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { toTraditionalIfNeeded(it, isTrad) },
                     content = body,
                 ),
             )
@@ -108,22 +129,43 @@ internal fun buildPoemCommentarySections(
     }
 
     val commentaries = rawCommentaries.mapNotNull { c ->
-        val body = (if (isTrad) c.contentTrad else c.contentSimp)
-            .trim()
-            .ifBlank { c.contentSimp.trim() }
+        val body = if (isTrad) {
+            c.contentTrad.trim().ifBlank { toTraditionalIfNeeded(c.contentSimp.trim(), true) }
+        } else {
+            c.contentSimp.trim()
+        }
         if (body.isEmpty()) return@mapNotNull null
         CommentaryDisplayEntry(
             id = c.id,
-            sourceWork = c.sourceWork.trim().ifBlank { bi(isTrad, "古籍文献", "古籍文獻") },
-            sourceAuthor = c.sourceAuthor?.trim()?.takeIf { it.isNotBlank() },
+            sourceWork = c.sourceWork.trim()
+                .takeIf { it.isNotBlank() }
+                ?.let { toTraditionalIfNeeded(it, isTrad) }
+                ?: bi(isTrad, "古籍文献", "古籍文獻"),
+            sourceAuthor = c.sourceAuthor?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?.let { toTraditionalIfNeeded(it, isTrad) },
             content = body,
         )
+    }
+
+    val variants = if (!isTrad) {
+        detail.variants
+    } else {
+        val tradParagraphs = detail.poem.contentTrad.split("\n")
+        detail.variants.map { v ->
+            v.copy(
+                baseText = sliceTradBaseText(tradParagraphs, v)
+                    ?: toTraditionalIfNeeded(v.baseText, true),
+                variantText = toTraditionalIfNeeded(v.variantText, true),
+                sourceNote = v.sourceNote?.let { toTraditionalIfNeeded(it, true) },
+            )
+        }
     }
 
     return PoemCommentarySections(
         titleNotes = titleNotes,
         commentaries = commentaries,
-        variants = detail.variants,
+        variants = variants,
     )
 }
 
@@ -221,7 +263,7 @@ internal fun PoemCommentarySheetBody(
                         }
                     }
                     item(key = "section_commentaries") {
-                        CommentarySectionHeader(title = bi(isTrad, "评注", "評註"))
+                        CommentarySectionHeader(title = bi(isTrad, "历代评注", "歷代評註"))
                     }
                     items(sections.commentaries, key = { "cm_${it.id}" }) { entry ->
                         CommentaryCard(entry = entry)
